@@ -1,4 +1,4 @@
-// Replaces `@nerd-icons` in the CSS with a small font that only has the icons in use, and
+// Adds a small font to the CSS that only has the icons in use, and
 // a class for each of them. The full font has over 10,000 icons, and is 1.2 MB. Names are
 // the ones of https://www.nerdfonts.com/cheat-sheet, and must be written out in the code.
 import { readdirSync, readFileSync } from 'node:fs';
@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { convert } from 'fontverter';
 import subsetFont from 'subset-font';
 
-const root = import.meta.dirname;
-const fontPath = join(root, 'resources/fonts/NerdFontsSymbols.woff2');
+const folder = import.meta.dirname;
+const fontPath = join(folder, 'resources/fonts/NerdFontsSymbols.woff2');
 
 export function findIcons(sources) {
   return [...new Set(sources.flatMap(source => source.match(/\bnf-[a-z]+-\w+/g) ?? []))].sort();
@@ -65,17 +65,17 @@ export async function createIconCss(icons) {
   ].join('\n');
 }
 
-// A PostCSS plugin.
+// A PostCSS plugin, which runs after Tailwind.
 export function nerdIcons() {
   let css;
   return {
     postcssPlugin: 'nerd-icons',
-    AtRule: {
-      async 'nerd-icons'(rule) {
-        const files = readdirSync(root).filter(name => /\.jsx?$/.test(name) && name !== 'icons.js');
-        css ??= createIconCss(findIcons(files.map(name => readFileSync(join(root, name), 'utf8'))));
-        rule.replaceWith(await css);
-      },
+    async Once(root, { parse }) {
+      const rule = root.nodes.find(node => node.selector === '.nf');
+      if (!rule) throw new Error('There is no `.nf` rule to add the icons to.');
+      const files = readdirSync(folder).filter(name => /\.jsx?$/.test(name) && name !== 'icons.js');
+      css ??= createIconCss(findIcons(files.map(name => readFileSync(join(folder, name), 'utf8'))));
+      rule.before(parse(await css, { from: fontPath }));
     },
   };
 }

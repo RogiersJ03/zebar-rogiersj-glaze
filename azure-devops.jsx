@@ -5,6 +5,10 @@ import {
   parseOrganization, removeOrganization, saveOrganization,
 } from './azure-devops.js';
 import { openLink, stopHelper } from './helper.js';
+import {
+  button, buttonGroup, content, details, footer, formActions, header as headerStyle, heading, input, itemButton, itemIcon,
+  itemTitle, message, popup, primaryButton, refreshIcon, select, tabButton,
+} from './popup-styles.js';
 import { createSetting } from './settings.js';
 import { createPopup } from './shared.js';
 
@@ -23,6 +27,8 @@ const icons = {
 };
 
 const manageOption = '_manage'; // Not a valid name for an organization.
+
+const header = `${headerStyle} flex-wrap gap-1.5`;
 
 const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
 
@@ -139,13 +145,14 @@ function Organizations(props) {
     <>
       <ul>
         <For each={props.organizations}>{organization => (
-          <li class="organization" classList={{ failed: Boolean(organization.error) }}>
-            <i class={`nf ${organization.error ? 'nf-md-alert_circle' : 'nf-md-check_circle'}`} aria-hidden="true"></i>
-            <span class="title">{organization.name}</span>
-            <span class="details">{devopsErrors[organization.error] ?? 'Connected'}</span>
-            <button type="button" disabled={busy()} onClick={() => replaceToken(organization.name)}>New token</button>
+          <li class="grid h-10 grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-x-2">
+            <i class={`nf row-[1/3] text-[16px] ${organization.error ? 'nf-md-alert_circle text-danger' : 'nf-md-check_circle text-success'}`} aria-hidden="true"></i>
+            <span class="truncate">{organization.name}</span>
+            <span class={`col-[2] row-[2] truncate text-xs ${organization.error ? 'text-danger' : 'text-muted'}`}>{devopsErrors[organization.error] ?? 'Connected'}</span>
+            <button type="button" class={`${button} row-[1/3] text-muted`} disabled={busy()} onClick={() => replaceToken(organization.name)}>New token</button>
             <button
               type="button"
+              class={`${button} row-[1/3] text-muted`}
               aria-label={`${removing() === organization.name ? 'Confirm removing' : 'Remove'} ${organization.name}`}
               disabled={busy()}
               onClick={() => remove(organization.name)}
@@ -156,11 +163,12 @@ function Organizations(props) {
           </li>
         )}</For>
       </ul>
-      <form onSubmit={submit}>
+      <form class="my-3 grid gap-2" onSubmit={submit}>
         <label for="organization">Organization</label>
         <input
           ref={nameInput}
           id="organization"
+          class={input}
           value={name()}
           onInput={event => setName(event.currentTarget.value)}
           autocomplete="off"
@@ -168,14 +176,14 @@ function Organizations(props) {
           placeholder="contoso or https://dev.azure.com/contoso"
         />
         <label for="token">Token for this organization</label>
-        <input ref={tokenInput} id="token" type="password" autocomplete="off" spellcheck={false} />
-        <p class="hint">
+        <input ref={tokenInput} id="token" class={input} type="password" autocomplete="off" spellcheck={false} />
+        <p class="text-xs text-muted">
           Read access to Code, Work Items, and Project and Team. For approvals, also Build and Release.
         </p>
-        <Show when={error()}><p role="alert">{error()}</p></Show>
-        <div class="actions">
-          <button type="button" onClick={createToken}>Create token</button>
-          <button type="submit" class="primary" disabled={busy()}>{busy() ? 'Checking…' : 'Save'}</button>
+        <Show when={error()}><p class="text-danger" role="alert">{error()}</p></Show>
+        <div class={formActions}>
+          <button type="button" class={button} onClick={createToken}>Create token</button>
+          <button type="submit" class={primaryButton} disabled={busy()}>{busy() ? 'Checking…' : 'Save'}</button>
         </div>
       </form>
     </>
@@ -287,96 +295,98 @@ function AzureDevops() {
   });
 
   return (
-    <main class="popup" aria-label="Azure DevOps">
+    <main class={popup} aria-label="Azure DevOps">
       <Show
         when={!isManaging()}
         fallback={(
           <>
-            <header>
-              <h1>Organizations</h1>
+            <header class={header}>
+              <h1 class={heading}>Organizations</h1>
               <Show when={organizations().length > 0}>
-                <button type="button" onClick={() => setManaging(false)}>‹ Back</button>
+                <button type="button" class={button} onClick={() => setManaging(false)}>‹ Back</button>
               </Show>
             </header>
-            <div class="content">
-              <Show when={openError()}><p class="message">Could not open your browser.</p></Show>
+            <div class={content}>
+              <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
               <Organizations organizations={organizations()} onOpen={openPage} onChanged={handleChanged} />
             </div>
           </>
         )}
       >
-        <header>
-          <select aria-label="Organization" onChange={selectOrganization}>
+        <header class={header}>
+          <select class={`${select} min-w-0 flex-1`} aria-label="Organization" onChange={selectOrganization}>
             <option value="" selected={!organization()}>All orgs</option>
             <For each={organizations()}>{({ name }) => (
               <option value={name} selected={name === organization()}>{name}</option>
             )}</For>
             <option value={manageOption}>Manage organizations…</option>
           </select>
-          <div class="tabs">
-            <button type="button" aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
-            <button type="button" aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
+          <div class={buttonGroup}>
+            <button type="button" class={tabButton} aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
+            <button type="button" class={tabButton} aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
           </div>
-          <div class="buttons">
-            <button type="button" title="Refresh" aria-label="Refresh" disabled={loading()} onClick={refresh}>
-              <i class="nf nf-md-refresh" classList={{ spinning: loading() }} aria-hidden="true"></i>
+          <div class={buttonGroup}>
+            <button type="button" class={button} title="Refresh" aria-label="Refresh" disabled={loading()} onClick={refresh}>
+              <i class={`${refreshIcon} ${loading() ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true"></i>
             </button>
-            <button type="button" onClick={() => openPage(getOrganizationUrl(organization()))}>Open DevOps</button>
+            <button type="button" class={button} onClick={() => openPage(getOrganizationUrl(organization()))}>Open DevOps</button>
           </div>
-          <div class="tabs views">
+          <div class={`${buttonGroup} basis-full`}>
             <For each={tabs}>{item => (
-              <button type="button" aria-pressed={tab() === item.id} onClick={() => setTab(item.id)}>{getLabel(item)}</button>
+              <button type="button" class={tabButton} aria-pressed={tab() === item.id} onClick={() => setTab(item.id)}>{getLabel(item)}</button>
             )}</For>
           </div>
         </header>
 
-        <div class="content" aria-live="polite" aria-busy={loading()}>
-          <Show when={openError()}><p class="message">Could not open your browser.</p></Show>
+        <div class={content} aria-live="polite" aria-busy={loading()}>
+          <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
           <For each={errors()}>{({ organization, error }) => (
-            <p class="message failure">
+            <p class="px-2 py-1 text-center text-danger">
               {organization}: {devopsErrors[error]}
               <Show when={error !== 'unavailable'}>
-                {' '}<button type="button" onClick={fixOrganization}>Fix</button>
+                {' '}<button type="button" class={button} onClick={fixOrganization}>Fix</button>
               </Show>
             </p>
           )}</For>
           <Show when={result()?.error ?? (!result() && !refreshing() && devops().error)}>
-            <p class="message">{devopsErrors.unavailable}</p>
+            <p class={message}>{devopsErrors.unavailable}</p>
           </Show>
           <Show
             when={result()?.items}
-            fallback={<Show when={!result() && (refreshing() || !devops().error)}><p class="message">Loading…</p></Show>}
+            fallback={<Show when={!result() && (refreshing() || !devops().error)}><p class={message}>Loading…</p></Show>}
           >
             <Show
               when={result().items.length > 0}
-              fallback={<Show when={!errors().length}><p class="message">{tabs.find(({ id }) => id === tab()).empty}</p></Show>}
+              fallback={<Show when={!errors().length}><p class={message}>{tabs.find(({ id }) => id === tab()).empty}</p></Show>}
             >
               <ul>
-                <For each={result().items}>{item => (
+                <For each={result().items}>{item => {
+                  const isWaiting = () => tab() === 'reviews' ? item.waiting : tab() === 'approvals' && item.status === 'pending';
+                  return (
                   <li>
                     <button
                       type="button"
-                      class="item"
-                      classList={{ waiting: tab() === 'reviews' ? item.waiting : tab() === 'approvals' && item.status === 'pending' }}
+                      class={`${itemButton} h-10 ${isWaiting() ? '' : 'text-muted'}`}
                       title={[item.title, item.author && `by ${item.author}`].filter(Boolean).join('\n')}
                       onClick={() => openPage(getItemUrl(item))}
                     >
-                      <i class={`nf ${icons[item.kind]}`} aria-hidden="true"></i>
-                      <span class="title">{item.title}</span>
-                      <span class="details">{getDetails(item, tab(), !organization() && organizations().length > 1)}</span>
-                      <span class="age">{formatAge(item.date)}</span>
+                      <i class={`nf ${icons[item.kind]} ${itemIcon} ${isWaiting() ? 'text-accent' : ''}`} aria-hidden="true"></i>
+                      <span class={`${itemTitle} ${isWaiting() ? 'font-semibold' : ''}`}>{item.title}</span>
+                      <span class={details}>{getDetails(item, tab(), !organization() && organizations().length > 1)}</span>
+                      <span class="text-xs">{formatAge(item.date)}</span>
                     </button>
                   </li>
-                )}</For>
+                  );
+                }}</For>
               </ul>
             </Show>
           </Show>
         </div>
 
-        <footer>
-          <button type="button" disabled={loading() || page() === 1} onClick={() => setPage(page() - 1)}>‹ Previous</button>
+        <footer class={footer}>
+          <button type="button" class={button} disabled={loading() || page() === 1} onClick={() => setPage(page() - 1)}>‹ Previous</button>
           <span>Page {page()}{result()?.pageCount ? ` of ${result().pageCount}` : ''}</span>
-          <button type="button" disabled={loading() || !result()?.hasMore} onClick={() => setPage(page() + 1)}>Next ›</button>
+          <button type="button" class={button} disabled={loading() || !result()?.hasMore} onClick={() => setPage(page() + 1)}>Next ›</button>
         </footer>
       </Show>
     </main>

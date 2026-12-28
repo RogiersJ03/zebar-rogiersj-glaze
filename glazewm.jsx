@@ -11,6 +11,19 @@ import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from './zpack.json';
 
 const lowBatteryThreshold = 20;
+
+const focusRing = 'focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-focus';
+const widget = `cursor-pointer rounded-sm px-1.5 py-[3px] hover:bg-current/12 ${focusRing}`;
+const iconWidget = `${widget} flex items-center gap-[5px]`;
+const widgetIcon = 'text-lg text-icon';
+const badge = 'min-w-2 rounded-[9px] px-[5px] py-px text-center text-sm leading-4 text-on-accent';
+const smallButton = `grid min-h-5.5 min-w-5.5 cursor-pointer place-items-center rounded-sm ${focusRing}`;
+const smallHover = 'hover:bg-current/14';
+const modeButton = 'cursor-pointer rounded-xs bg-mode px-2 py-1 leading-none text-on-mode';
+const stat = 'mr-5 flex items-center gap-[3px] whitespace-nowrap';
+const statIcon = 'w-[15px] text-[15px]';
+const statValue = 'w-[4ch] flex-none tabular-nums';
+
 const internetProblems = {
   offline: 'No internet connection',
   intercepted: 'No internet connection: this network may ask you to sign in',
@@ -332,13 +345,13 @@ function App() {
   }
 
   return (
-    <div class="app">
-      <div class="left">
-        {show().logo && <i class="logo nf nf-fa-windows" aria-hidden="true"></i>}
+    <div class="grid h-full grid-cols-[1fr_1fr_1fr] items-center px-[1.5vw] py-1">
+      <div class="flex min-w-0 items-center gap-2">
+        {show().logo && <i class="nf nf-fa-windows flex-none text-[15px] text-icon" aria-hidden="true"></i>}
         {show().tilingDirection && glazewm() && (
           <button
             type="button"
-            class={`tiling-direction nf ${
+            class={`${smallButton} ${smallHover} nf flex-none px-1 ${
               glazewm().tilingDirection === 'horizontal'
                 ? 'nf-md-swap_horizontal'
                 : 'nf-md-swap_vertical'
@@ -351,11 +364,13 @@ function App() {
           ></button>
         )}
         {show().workspaces && glazewm() && (
-          <div class="workspaces">
+          <div class="flex flex-none items-center gap-0.5 rounded-md border border-current/12 p-0.5">
             <Index each={glazewm().currentWorkspaces}>{workspace => (
               <button
                 type="button"
-                class={`workspace ${workspace().hasFocus && 'focused'} ${workspace().isDisplayed && 'displayed'}`}
+                class={`${smallButton} px-1.5 ${
+                  workspace().hasFocus ? 'bg-accent text-on-accent' : workspace().isDisplayed ? 'bg-current/14' : smallHover
+                }`}
                 aria-current={workspace().hasFocus ? 'true' : undefined}
                 onClick={() =>
                   glazewm().runCommand(
@@ -369,23 +384,23 @@ function App() {
           </div>
         )}
         {systray()?.icons.length > 0 && (
-          <div class="systray">
+          <div class="flex min-w-0 items-center gap-1 border-l border-current/16 pl-1.5">
             <button
               type="button"
-              class="tray-toggle"
+              class={`${smallButton} ${smallHover} flex-none`}
               aria-label="System tray"
               aria-controls="tray-icons"
               aria-expanded={isTrayOpen()}
               title={isTrayOpen() ? 'Hide system tray' : 'Show system tray'}
               onClick={() => setIsTrayOpen(open => !open)}
             >
-              <span class="tray-chevron" aria-hidden="true"></span>
+              <span class={`size-[5px] border-t-[1.5px] border-r-[1.5px] ${isTrayOpen() ? 'ml-0.5 rotate-225' : 'mr-0.5 rotate-45'}`} aria-hidden="true"></span>
             </button>
-            <div class="tray-icons" id="tray-icons" hidden={!isTrayOpen()}>
+            <div class="flex items-center gap-0.5 overflow-x-auto scrollbar-thin" id="tray-icons" hidden={!isTrayOpen()}>
               <Index each={systray().icons}>{icon => (
                 <button
                   type="button"
-                  class="tray-button"
+                  class={`${smallButton} ${smallHover} flex-none`}
                   aria-label={icon().tooltip || 'Tray icon'}
                   title={icon().tooltip}
                   onClick={() => systray().onLeftClick(icon().id)}
@@ -394,7 +409,7 @@ function App() {
                     systray().onRightClick(icon().id);
                   }}
                 >
-                  <img src={icon().iconUrl} alt="" class="tray-icon" />
+                  <img src={icon().iconUrl} alt="" class="block size-4 object-contain" />
                 </button>
               )}</Index>
             </div>
@@ -402,28 +417,29 @@ function App() {
         )}
       </div>
 
-      <div class="center">
+      <div class="relative flex items-center justify-self-center">
         {show().media && (
-          <div class="media" onWheel={changeVolume}>
+          // Beside the clock without taking up space, so that the clock stays centered.
+          <div class="absolute right-full mr-6 flex" onWheel={changeVolume}>
             <button
               type="button"
-              class="widget"
+              class={iconWidget}
               title={getMediaDetails()}
               aria-label={getMediaDetails()}
               onClick={openMedia}
             >
-              <i class="nf nf-md-music_note" aria-hidden="true"></i>
-              {isTitleShown() && media()?.title && <span class="media-title">{media().title}</span>}
+              <i class={`nf nf-md-music_note ${widgetIcon}`} aria-hidden="true"></i>
+              {isTitleShown() && media()?.title && <span class="max-w-[clamp(0px,50vw-900px,320px)] truncate">{media().title}</span>}
             </button>
             {media()?.canToggle && (
               <button
                 type="button"
-                class="widget"
+                class={iconWidget}
                 title={media().playing ? 'Pause' : 'Play'}
                 aria-label={media().playing ? 'Pause' : 'Play'}
                 onClick={() => sendMedia({ type: 'toggle', id: media().id })}
               >
-                <i class={`nf ${media().playing ? 'nf-md-pause' : 'nf-md-play'}`} aria-hidden="true"></i>
+                <i class={`nf ${media().playing ? 'nf-md-pause' : 'nf-md-play'} ${widgetIcon}`} aria-hidden="true"></i>
               </button>
             )}
           </div>
@@ -432,7 +448,7 @@ function App() {
         {show().clock && (
           <button
             type="button"
-            class="clock"
+            class={widget}
             title={calendarError() ? 'Could not open calendar' : 'Open calendar'}
             onClick={openCalendar}
           >
@@ -440,63 +456,63 @@ function App() {
           </button>
         )}
 
-        <div class="widgets">
+        <div class="absolute left-full ml-6 flex gap-1.5">
           {show().github && (
             <button
               type="button"
-              class="widget"
+              class={iconWidget}
               title={getGithubDetails()}
               aria-label={getGithubDetails()}
               onClick={openGithub}
             >
-              <i class="nf nf-fa-github" aria-hidden="true"></i>
+              <i class={`nf nf-fa-github ${widgetIcon}`} aria-hidden="true"></i>
               {unread().items?.length > 0 && (
-                <span class="badge">{unread().items.length > 99 ? '99+' : unread().items.length}</span>
+                <span class={`${badge} bg-accent`}>{unread().items.length > 99 ? '99+' : unread().items.length}</span>
               )}
-              {unread().error && <span class="warning">!</span>}
+              {unread().error && <span>!</span>}
             </button>
           )}
 
           {show().azureDevops && (
             <button
               type="button"
-              class="widget"
+              class={iconWidget}
               title={getDevopsDetails()}
               aria-label={getDevopsDetails()}
               onClick={openDevops}
             >
-              <i class="nf nf-md-microsoft_azure_devops" aria-hidden="true"></i>
-              {waiting() > 0 && <span class="badge">{waiting() > 99 ? '99+' : waiting()}</span>}
-              {(devops().error || devopsFailures().length > 0) && <span class="warning">!</span>}
+              <i class={`nf nf-md-microsoft_azure_devops ${widgetIcon}`} aria-hidden="true"></i>
+              {waiting() > 0 && <span class={`${badge} bg-accent`}>{waiting() > 99 ? '99+' : waiting()}</span>}
+              {(devops().error || devopsFailures().length > 0) && <span>!</span>}
             </button>
           )}
 
           {show().health && (
             <button
               type="button"
-              class="widget"
+              class={iconWidget}
               title={getHealthDetails()}
               aria-label={getHealthDetails()}
               onClick={openHealth}
             >
-              <i class="nf nf-md-heart_pulse" classList={{ dimmed: unknown().length > 0 && !unhealthy().length }} aria-hidden="true"></i>
-              {unhealthy().length > 0 && <span class="badge danger">{unhealthy().length}</span>}
-              {health().error && <span class="warning">!</span>}
+              <i class={`nf nf-md-heart_pulse ${widgetIcon} ${unknown().length > 0 && !unhealthy().length ? 'opacity-50' : ''}`} aria-hidden="true"></i>
+              {unhealthy().length > 0 && <span class={`${badge} bg-danger`}>{unhealthy().length}</span>}
+              {health().error && <span>!</span>}
             </button>
           )}
         </div>
       </div>
 
-      <div class="right">
+      <div class="flex items-center justify-self-end">
         {settingsError() && (
           <button
             type="button"
-            class="settings-error"
+            class="mr-3.5 cursor-pointer px-1.5 py-[3px]"
             title={getSettingsDetails()}
             aria-label={getSettingsDetails()}
             onClick={openSettings}
           >
-            <i class="nf nf-md-alert_circle" aria-hidden="true"></i>
+            <i class="nf nf-md-alert_circle text-lg text-danger" aria-hidden="true"></i>
           </button>
         )}
 
@@ -504,7 +520,7 @@ function App() {
           <>
             {glazewm().isPaused && (
               <button
-                class="paused-button"
+                class={`${modeButton} mr-5`}
                 onClick={() =>
                   glazewm().runCommand('wm-toggle-pause')
                 }
@@ -514,7 +530,7 @@ function App() {
             )}
             <Index each={glazewm().bindingModes}>{bindingMode => (
               <button
-                class="binding-mode"
+                class={`${modeButton} mr-1`}
                 onClick={() =>
                   glazewm().runCommand(
                     `wm-disable-binding-mode --name ${bindingMode().name}`,
@@ -528,19 +544,19 @@ function App() {
         )}
 
         {memory() && (
-          <div class="memory stat" title={getMemoryDetails(memory())}>
-            <i class="nf nf-fae-chip"></i>
-            <span class="stat-value">{Math.round(memory().usage)}%</span>
+          <div class={stat} title={getMemoryDetails(memory())}>
+            <i class={`nf nf-fae-chip ${statIcon} text-icon`}></i>
+            <span class={statValue}>{Math.round(memory().usage)}%</span>
           </div>
         )}
 
         {cpu() && (
-          <div class="cpu stat" title={getCpuDetails(cpu())}>
-            <i class="nf nf-oct-cpu"></i>
+          <div class={stat} title={getCpuDetails(cpu())}>
+            <i class={`nf nf-oct-cpu ${statIcon} text-icon`}></i>
 
             {/* Change the text color if the CPU usage is high. */}
             <span
-              class={cpu().usage > highCpuPercent() ? 'stat-value high-usage' : 'stat-value'}
+              class={`${statValue} ${cpu().usage > highCpuPercent() ? 'text-high-usage' : ''}`}
             >
               {Math.round(cpu().usage)}%
             </span>
@@ -549,18 +565,17 @@ function App() {
 
         {network() && (
           <div
-            class="network"
-            classList={{ 'no-internet': Boolean(internetProblems[internet()]) }}
+            class="mr-5 grid grid-cols-[15px_auto] items-center gap-1.5 whitespace-nowrap tabular-nums"
             title={[internetProblems[internet()], getNetworkDetails(network())].filter(Boolean).join('\n\n')}
           >
-            <i class={`nf ${getNetworkIcon(network())}`}></i>
-            <div class="network-rates">
-              <span class="network-rate">
-                <span class="network-label">DL</span>
+            <i class={`nf ${getNetworkIcon(network())} text-[15px] ${internetProblems[internet()] ? 'text-danger' : 'text-icon'}`}></i>
+            <div class="grid grid-flow-col gap-x-1">
+              <span class="grid grid-cols-[2ch_10ch] gap-x-[0.5ch]">
+                <span class="text-icon">DL</span>
                 <span>{formatNetworkRate(network().traffic?.received?.bytes)}</span>
               </span>
-              <span class="network-rate">
-                <span class="network-label">UL</span>
+              <span class="grid grid-cols-[2ch_10ch] gap-x-[0.5ch]">
+                <span class="text-icon">UL</span>
                 <span>{formatNetworkRate(network().traffic?.transmitted?.bytes)}</span>
               </span>
             </div>
@@ -569,16 +584,15 @@ function App() {
 
         {show().battery && Number.isFinite(batteryPercent()) && (
           <div
-            class="battery stat"
-            classList={{ 'low-battery': batteryPercent() < lowBatteryThreshold }}
+            class={`${stat} relative ${batteryPercent() < lowBatteryThreshold ? 'text-danger' : ''}`}
             title={getBatteryDetails(batteryPercent(), hasZebarBattery() ? battery() : null)}
           >
             {/* Show icon for whether battery is charging. */}
             {hasZebarBattery() && battery().isCharging && (
-              <i class="nf nf-md-power_plug charging-icon"></i>
+              <i class={`nf nf-md-power_plug absolute top-[3px] -left-2 text-[7px] ${batteryPercent() < lowBatteryThreshold ? '' : 'text-icon'}`}></i>
             )}
-            <i class={`nf ${getBatteryIcon(batteryPercent())}`}></i>
-            <span class="stat-value">{Math.round(batteryPercent())}%</span>
+            <i class={`nf ${getBatteryIcon(batteryPercent())} ${statIcon} ${batteryPercent() < lowBatteryThreshold ? '' : 'text-icon'}`}></i>
+            <span class={statValue}>{Math.round(batteryPercent())}%</span>
           </div>
         )}
       </div>

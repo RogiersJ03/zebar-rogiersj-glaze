@@ -1,7 +1,5 @@
-/* Nerd Fonts v3.5.1 symbols. The build replaces the line below with the font and a class
-   for each icon that the widgets use, see icons.js. */
-@nerd-icons;
-
+/* Nerd Fonts v3.5.1 symbols. The build adds the font, and a class for each icon that the
+   widgets use, before this rule. See icons.js. */
 .nf {
   font-family: "Nerd Icons";
   font-style: normal;

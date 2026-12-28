@@ -1,11 +1,14 @@
 import { createMemo, createSignal, For, onCleanup, onMount } from 'solid-js';
 import { render } from 'solid-js/web';
 import { currentWidget } from 'zebar';
+import { buttonGroup, calendarPopup, plainButton } from './popup-styles.js';
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
 const dayFormat = new Intl.DateTimeFormat(undefined, { dateStyle: 'full' });
 const weekdays = Array.from({ length: 7 }, (_, index) => weekdayFormat.format(new Date(2024, 0, index + 1)));
+
+const button = `${plainButton} min-w-6 px-1.5`;
 
 function monthRows(month) {
   const year = month.getFullYear();
@@ -55,18 +58,18 @@ function Calendar() {
   });
 
   return (
-    <main class="calendar" aria-labelledby="calendar-month">
-      <header class="calendar-header">
-        <h1 id="calendar-month" aria-live="polite">{monthFormat.format(month())}</h1>
-        <div class="calendar-navigation">
-          <button type="button" title="Previous month" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button>
-          <button type="button" title="Next month" aria-label="Next month" onClick={() => moveMonth(1)}>›</button>
+    <main class={calendarPopup} aria-labelledby="calendar-month">
+      <header class="flex items-center justify-between">
+        <h1 class="text-[15px] font-semibold" id="calendar-month" aria-live="polite">{monthFormat.format(month())}</h1>
+        <div class={`${buttonGroup} flex-none items-center`}>
+          <button type="button" class={`${button} text-lg leading-none`} title="Previous month" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button>
+          <button type="button" class={`${button} text-lg leading-none`} title="Next month" aria-label="Next month" onClick={() => moveMonth(1)}>›</button>
         </div>
       </header>
 
-      <table class="calendar-days" aria-labelledby="calendar-month">
+      <table class="w-full table-fixed border-collapse text-center" aria-labelledby="calendar-month">
         <thead>
-          <tr><For each={weekdays}>{day => <th scope="col">{day}</th>}</For></tr>
+          <tr><For each={weekdays}>{day => <th scope="col" class="h-[22px] truncate text-xs font-medium text-muted">{day}</th>}</For></tr>
         </thead>
         <tbody>
           <For each={weeks()}>{week => (
@@ -74,9 +77,12 @@ function Calendar() {
               <For each={week}>{day => {
                 const isToday = () => day.toDateString() === today().toDateString();
                 return (
-                  <td classList={{ 'outside-month': day.getMonth() !== month().getMonth() }}>
-                    <span class="calendar-day" aria-current={isToday() ? 'date' : undefined}>
-                      <span class="visually-hidden">{dayFormat.format(day)}</span>
+                  <td class={day.getMonth() === month().getMonth() ? '' : 'text-faint'}>
+                    <span
+                      class={`inline-grid size-[23px] place-items-center rounded-[5px] ${isToday() ? 'bg-accent font-bold text-on-accent' : ''}`}
+                      aria-current={isToday() ? 'date' : undefined}
+                    >
+                      <span class="sr-only">{dayFormat.format(day)}</span>
                       <span aria-hidden="true">{day.getDate()}</span>
                     </span>
                   </td>
@@ -87,9 +93,9 @@ function Calendar() {
         </tbody>
       </table>
 
-      <footer class="calendar-footer">
-        <button type="button" onClick={showToday}>Today</button>
-        <button type="button" onClick={closeCalendar}>Close</button>
+      <footer class="flex items-center justify-between border-t border-border pt-[3px]">
+        <button type="button" class={button} onClick={showToday}>Today</button>
+        <button type="button" class={button} onClick={closeCalendar}>Close</button>
       </footer>
     </main>
   );

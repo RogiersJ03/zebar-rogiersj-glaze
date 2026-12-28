@@ -58,6 +58,20 @@ CSS, which takes a few kB. To use another icon, just write its full name in the 
 `nf-md-music_note`. The build stops if the font doesn't have it. Don't put a name together
 from parts, because the build can't find it then.
 
+### Styling
+
+The widgets are styled with [Tailwind CSS 4](https://tailwindcss.com/docs), with the classes
+in the `.jsx` files. The build turns them into one small CSS file, so nothing is compiled
+when the bar starts.
+
+- `styles.css` has the colors for light and dark mode, the text sizes, and the few things
+  that Tailwind has no classes for, like the volume sliders. Only the colors and text sizes
+  in this file exist: `text-muted` works, `text-red-500` doesn't.
+- `popup-styles.js` has the classes that the popups share, like those of a button.
+- Write class names in full. Tailwind can't find a name that is put together from parts.
+- Tailwind is imported without CSS layers. Zebar adds its own `normalize.css` to every page
+  without a layer, and that would win from everything that is in one.
+
 ### Why there is no SSG
 
 Static site generation (SSG) puts the HTML in the page when building, so that a browser can

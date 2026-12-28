@@ -2,6 +2,10 @@ import { createEffect, createMemo, createSignal, For, on, onMount, Show } from '
 import { render } from 'solid-js/web';
 import { createUnread, errorMessages, fetchAllPage, getWebUrl, saveToken } from './github.js';
 import { openLink, stopHelper } from './helper.js';
+import {
+  button, buttonGroup, content, details, footer, formActions, header, input as inputStyle, itemButton, itemIcon,
+  itemTitle, message, popup, primaryButton, refreshIcon, tabButton,
+} from './popup-styles.js';
 import { createSetting } from './settings.js';
 import { createPopup } from './shared.js';
 
@@ -57,13 +61,13 @@ function TokenForm(props) {
   }
 
   return (
-    <form onSubmit={submit}>
+    <form class="my-3 grid gap-2" onSubmit={submit}>
       <label for="token">Classic token with the "notifications" scope</label>
-      <input ref={input} id="token" type="password" autocomplete="off" spellcheck={false} placeholder="ghp_…" />
-      <Show when={error()}><p role="alert">{error()}</p></Show>
-      <div class="actions">
-        <button type="button" onClick={props.onCreate}>Create token</button>
-        <button type="submit" class="primary" disabled={saving()}>{saving() ? 'Saving…' : 'Save'}</button>
+      <input ref={input} id="token" class={inputStyle} type="password" autocomplete="off" spellcheck={false} placeholder="ghp_…" />
+      <Show when={error()}><p class="mb-2 text-danger" role="alert">{error()}</p></Show>
+      <div class={formActions}>
+        <button type="button" class={button} onClick={props.onCreate}>Create token</button>
+        <button type="submit" class={primaryButton} disabled={saving()}>{saving() ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   );
@@ -183,63 +187,63 @@ function Notifications() {
   });
 
   return (
-    <main class="popup" aria-label="GitHub notifications">
-      <header>
-        <div class="tabs">
-          <button type="button" aria-pressed={tab() === 'unread'} onClick={() => selectTab('unread')}>
+    <main class={popup} aria-label="GitHub notifications">
+      <header class={header}>
+        <div class={buttonGroup}>
+          <button type="button" class={tabButton} aria-pressed={tab() === 'unread'} onClick={() => selectTab('unread')}>
             Unread{unread().items ? ` (${unread().items.length})` : ''}
           </button>
-          <button type="button" aria-pressed={tab() === 'all'} onClick={() => selectTab('all')}>All</button>
+          <button type="button" class={tabButton} aria-pressed={tab() === 'all'} onClick={() => selectTab('all')}>All</button>
         </div>
-        <div class="buttons">
+        <div class={buttonGroup}>
           <button
             type="button"
+            class={button}
             title="Refresh"
             aria-label="Refresh"
             disabled={unreadLoading() || allLoading()}
             onClick={refresh}
           >
-            <i class="nf nf-md-refresh" classList={{ spinning: unreadLoading() || allLoading() }} aria-hidden="true"></i>
+            <i class={`${refreshIcon} ${unreadLoading() || allLoading() ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true"></i>
           </button>
-          <button type="button" onClick={() => openPage('https://github.com/notifications')}>Open GitHub</button>
+          <button type="button" class={button} onClick={() => openPage('https://github.com/notifications')}>Open GitHub</button>
         </div>
       </header>
 
-      <div class="content" aria-live="polite" aria-busy={loading()}>
+      <div class={content} aria-live="polite" aria-busy={loading()}>
         <Show when={openError()}>
-          <p class="message">Could not open your browser.</p>
+          <p class={message}>Could not open your browser.</p>
         </Show>
         <Show when={view().error && !loading()}>
-          <div class="message">
-            <p>{errorMessages[view().error]}</p>
+          <div class={message}>
+            <p class="mb-2">{errorMessages[view().error]}</p>
             <Show when={view().error !== 'unavailable'}>
               <TokenForm onSaved={handleTokenSaved} onCreate={() => openPage(newTokenUrl)} />
             </Show>
             <Show when={view().error === 'unavailable' || view().error === 'forbidden'}>
-              <button type="button" onClick={retry}>Try again</button>
+              <button type="button" class={button} onClick={retry}>Try again</button>
             </Show>
           </div>
         </Show>
         <Show
           when={view().items}
-          fallback={<Show when={loading()}><p class="message">Loading…</p></Show>}
+          fallback={<Show when={loading()}><p class={message}>Loading…</p></Show>}
         >
-          <Show when={view().items.length > 0} fallback={<p class="message">Nothing here.</p>}>
+          <Show when={view().items.length > 0} fallback={<p class={message}>Nothing here.</p>}>
             <ul>
               <For each={view().items}>{item => (
                 <li>
                   <button
                     type="button"
-                    class="notification"
-                    classList={{ unread: item.unread }}
+                    class={`${itemButton} h-10.5 ${item.unread ? '' : 'text-muted'}`}
                     title={item.title}
                     onClick={() => openPage(getWebUrl(item))}
                   >
-                    <i class={`nf ${typeIcons[item.type] ?? 'nf-oct-bell'}`} aria-hidden="true"></i>
-                    <span class="title">{item.title}</span>
-                    <span class="details">{item.repo} · {formatReason(item.reason)}</span>
-                    <span class="age">{formatAge(item.updatedAt)}</span>
-                    <Show when={item.unread}><span class="visually-hidden">Unread</span></Show>
+                    <i class={`nf ${typeIcons[item.type] ?? 'nf-oct-bell'} ${itemIcon} ${item.unread ? 'text-accent' : ''}`} aria-hidden="true"></i>
+                    <span class={`${itemTitle} ${item.unread ? 'font-semibold' : ''}`}>{item.title}</span>
+                    <span class={details}>{item.repo} · {formatReason(item.reason)}</span>
+                    <span class="text-xs text-muted">{formatAge(item.updatedAt)}</span>
+                    <Show when={item.unread}><span class="sr-only">Unread</span></Show>
                   </button>
                 </li>
               )}</For>
@@ -248,10 +252,10 @@ function Notifications() {
         </Show>
       </div>
 
-      <footer>
-        <button type="button" disabled={loading() || view().page === 1} onClick={() => goToPage(view().page - 1)}>‹ Previous</button>
+      <footer class={footer}>
+        <button type="button" class={button} disabled={loading() || view().page === 1} onClick={() => goToPage(view().page - 1)}>‹ Previous</button>
         <span>{view().label}</span>
-        <button type="button" disabled={loading() || !view().hasMore} onClick={() => goToPage(view().page + 1)}>Next ›</button>
+        <button type="button" class={button} disabled={loading() || !view().hasMore} onClick={() => goToPage(view().page + 1)}>Next ›</button>
       </footer>
     </main>
   );

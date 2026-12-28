@@ -2,6 +2,9 @@ import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { addCheck, createHealth, editCheck, healthErrors, parseAddress, parseStatus, removeCheck } from './health.js';
 import { openLink, stopHelper } from './helper.js';
+import {
+  button, buttonGroup, content, footer, formActions, header, heading, input, message, popup, primaryButton, refreshIcon,
+} from './popup-styles.js';
 import { editSettings, settings, settingsError } from './settings.js';
 import { createPopup } from './shared.js';
 
@@ -37,14 +40,14 @@ function CheckForm(props) {
   }
 
   return (
-    <form onSubmit={submit}>
-      <input ref={urlInput} value={url} onInput={event => setAddress(event.currentTarget.value)} aria-label="Address" autocomplete="off" spellcheck={false} placeholder="https://example.com/health or tcp://localhost:5432" />
-      <input ref={nameInput} value={name} aria-label="Name" autocomplete="off" spellcheck={false} placeholder="Name (optional)" />
-      <input ref={statusInput} value={expectedStatus.join(', ')} disabled={isTcp()} aria-label="Expected status" autocomplete="off" spellcheck={false} placeholder="Expected status (optional, default 200-299)" />
-      <Show when={error()}><p role="alert">{error()}</p></Show>
-      <div class="actions">
-        <button type="button" onClick={props.onCancel}>Cancel</button>
-        <button type="submit" class="primary" disabled={props.busy}>{props.check ? 'Save' : 'Add'}</button>
+    <form class="mt-1.5 grid flex-1 gap-2" onSubmit={submit}>
+      <input ref={urlInput} class={input} value={url} onInput={event => setAddress(event.currentTarget.value)} aria-label="Address" autocomplete="off" spellcheck={false} placeholder="https://example.com/health or tcp://localhost:5432" />
+      <input ref={nameInput} class={input} value={name} aria-label="Name" autocomplete="off" spellcheck={false} placeholder="Name (optional)" />
+      <input ref={statusInput} class={input} value={expectedStatus.join(', ')} disabled={isTcp()} aria-label="Expected status" autocomplete="off" spellcheck={false} placeholder="Expected status (optional, default 200-299)" />
+      <Show when={error()}><p class="my-3 text-danger" role="alert">{error()}</p></Show>
+      <div class={formActions}>
+        <button type="button" class={button} onClick={props.onCancel}>Cancel</button>
+        <button type="submit" class={primaryButton} disabled={props.busy}>{props.check ? 'Save' : 'Add'}</button>
       </div>
     </form>
   );
@@ -79,6 +82,7 @@ function HealthChecks() {
     if (check.unknown) return 'nf-md-help_circle';
     return check.healthy ? 'nf-md-check_circle' : 'nf-md-alert_circle';
   };
+  const getIconColor = check => check.unknown ? 'text-muted' : check.healthy ? 'text-success' : 'text-danger';
 
   // Run a change and check again. Returns whether it worked.
   async function update(change) {
@@ -129,48 +133,48 @@ function HealthChecks() {
   });
 
   return (
-    <main class="popup" aria-label="Health checks">
-      <header>
-        <h1>{summary()}</h1>
-        <div class="buttons">
-          <button type="button" title="Check now" aria-label="Check now" disabled={busy()} onClick={() => update()}>
-            <i class="nf nf-md-refresh" classList={{ spinning: busy() }} aria-hidden="true"></i>
+    <main class={popup} aria-label="Health checks">
+      <header class={header}>
+        <h1 class={heading}>{summary()}</h1>
+        <div class={buttonGroup}>
+          <button type="button" class={button} title="Check now" aria-label="Check now" disabled={busy()} onClick={() => update()}>
+            <i class={`${refreshIcon} ${busy() ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true"></i>
           </button>
-          <button type="button" onClick={() => openAndClose(editSettings, 'Could not open the settings.')}>Edit JSON</button>
+          <button type="button" class={button} onClick={() => openAndClose(editSettings, 'Could not open the settings.')}>Edit JSON</button>
         </div>
       </header>
 
-      <div class="content" aria-live="polite" aria-busy={busy()}>
-        <Show when={actionError()}><p class="message">{actionError()}</p></Show>
+      <div class={content} aria-live="polite" aria-busy={busy()}>
+        <Show when={actionError()}><p class={message}>{actionError()}</p></Show>
         <Show when={settingsError()}>
-          <p class="message settings-error">The settings have a mistake. Use "Edit JSON" to fix it.{'\n'}{settingsError()}</p>
+          <p class={`${message} wrap-anywhere whitespace-pre-line`}>The settings have a mistake. Use "Edit JSON" to fix it.{'\n'}{settingsError()}</p>
         </Show>
-        <Show when={health().error && !busy()}><p class="message">{healthErrors[health().error]}</p></Show>
+        <Show when={health().error && !busy()}><p class={message}>{healthErrors[health().error]}</p></Show>
         <Show
           when={checks().length > 0}
           fallback={(
             <Show when={!health().error}>
-              <p class="message">{health().checks ? 'Nothing to check yet. Add a web app or service below.' : 'Checking…'}</p>
+              <p class={message}>{health().checks ? 'Nothing to check yet. Add a web app or service below.' : 'Checking…'}</p>
             </Show>
           )}
         >
           <ul>
             <For each={checks()}>{check => (
-              <li class="check" classList={{ unhealthy: !check.healthy && !check.unknown, unknown: check.unknown }}>
+              <li class="flex items-center gap-1">
                 <button
                   type="button"
-                  class="target"
+                  class={`${button} grid h-10.5 min-w-0 flex-1 grid-cols-[16px_minmax(0,1fr)] items-center gap-x-2 text-left disabled:opacity-100!`}
                   title={`${check.url}\n${check.detail}`}
                   disabled={!/^https?:/i.test(check.url)}
                   onClick={() => openAndClose(() => openLink('web', check.url), 'Could not open your browser.')}
                 >
-                  <i class={`nf ${getIcon(check)}`} aria-hidden="true"></i>
-                  <span class="title">{check.name || check.url}</span>
-                  <span class="details">{getDetails(check)}</span>
+                  <i class={`nf ${getIcon(check)} row-[1/3] text-[16px] ${getIconColor(check)}`} aria-hidden="true"></i>
+                  <span class="truncate">{check.name || check.url}</span>
+                  <span class={`truncate text-xs ${check.healthy || check.unknown ? 'text-muted' : 'text-danger'}`}>{getDetails(check)}</span>
                 </button>
                 <button
                   type="button"
-                  class="action"
+                  class={`${button} flex-none text-muted`}
                   title={`Edit ${check.name || check.url}`}
                   aria-label={`Edit ${check.name || check.url}`}
                   disabled={busy()}
@@ -180,7 +184,7 @@ function HealthChecks() {
                 </button>
                 <button
                   type="button"
-                  class="action"
+                  class={`${button} flex-none text-muted`}
                   title={`Remove ${check.name || check.url}`}
                   aria-label={`${removing() === check ? 'Confirm removing' : 'Remove'} ${check.name || check.url}`}
                   disabled={busy()}
@@ -195,14 +199,14 @@ function HealthChecks() {
         </Show>
       </div>
 
-      <footer>
+      <footer class={footer}>
         <Show
           when={form()}
           keyed
           fallback={(
             <>
-              <span class="interval">Checked every {settings().health.intervalSeconds} s</span>
-              <button type="button" onClick={() => setForm({})}>+ Add check</button>
+              <span class="text-xs text-muted">Checked every {settings().health.intervalSeconds} s</span>
+              <button type="button" class={button} onClick={() => setForm({})}>+ Add check</button>
             </>
           )}
         >
