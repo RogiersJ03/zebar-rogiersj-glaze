@@ -9,6 +9,10 @@ import { createMedia, createTitleSetting, getMainMedia } from './media.js';
 import pack from './zpack.json';
 
 const lowBatteryThreshold = 20;
+const internetProblems = {
+  offline: 'No internet connection',
+  intercepted: 'No internet connection: this network may ask you to sign in',
+};
 
 // Open a popup widget on the same monitor as this bar.
 async function openPopup(name) {
@@ -156,7 +160,7 @@ function App() {
   const [unread, refreshUnread] = createUnread();
   const [devops, refreshDevops] = createDevops();
   const [health, refreshHealth] = createHealth();
-  const { state: mediaState, send: sendMedia } = createMedia('bar');
+  const { state: mediaState, internet, send: sendMedia } = createMedia('bar');
   const [isTitleShown] = createTitleSetting();
   const media = createMemo(() => getMainMedia(mediaState()));
   const unhealthy = createMemo(() => (health().checks ?? []).filter(check => !check.healthy && !check.unknown));
@@ -272,6 +276,7 @@ function App() {
   // Get icon to show for current network status.
   function getNetworkIcon(networkOutput) {
     const adapter = networkOutput.defaultInterface;
+    if (adapter && internetProblems[internet()]) return 'nf-md-earth_off';
     switch (adapter?.type ?? adapter?.interfaceType) {
       case 'ethernet':
         return 'nf-md-ethernet_cable';
@@ -494,7 +499,11 @@ function App() {
         )}
 
         {network() && (
-          <div class="network" title={getNetworkDetails(network())}>
+          <div
+            class="network"
+            classList={{ 'no-internet': Boolean(internetProblems[internet()]) }}
+            title={[internetProblems[internet()], getNetworkDetails(network())].filter(Boolean).join('\n\n')}
+          >
             <i class={`nf ${getNetworkIcon(network())}`}></i>
             <div class="network-rates">
               <span class="network-rate">

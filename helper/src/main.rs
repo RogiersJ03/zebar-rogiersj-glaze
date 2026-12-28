@@ -1,6 +1,7 @@
 //! Reports what is playing, the apps that make sound and the audio outputs, and
 //! controls them. Prints one JSON message per line and reads one JSON command per
-//! line. Every system has its own `Backend`, but the messages are the same.
+//! line. Every system has its own `Backend`, but the messages are the same. For the
+//! bar, it also reports whether the internet can be reached.
 
 use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -9,17 +10,22 @@ use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
 
+#[cfg(target_os = "linux")]
+#[path = "linux.rs"]
+mod backend;
 #[cfg(target_os = "macos")]
 #[path = "macos.rs"]
 mod backend;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod backend;
+mod internet;
 
-#[cfg(not(any(windows, target_os = "macos")))]
-compile_error!("There is no backend for this system yet. See \"Linux\" in the README.");
+#[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
+compile_error!("There is no backend for this system.");
 
 use backend::Backend;
+use internet::Internet;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
@@ -102,12 +108,14 @@ enum Message<'a> {
     State(&'a State),
     Art { id: &'a str, url: &'a str },
     Error { message: String },
+    Internet { status: Internet },
 }
 
 pub enum Event {
     Line(String),
     /// The backend noticed a change.
     Changed,
+    Internet(Internet),
     Closed,
 }
 
@@ -136,6 +144,10 @@ fn main() -> Result<()> {
 
     let (sender, events) = mpsc::channel();
     let mut backend = Backend::new(sender.clone(), with_art)?;
+    if !with_art {
+        let sender = sender.clone();
+        thread::spawn(move || internet::watch(sender));
+    }
     thread::spawn(move || read_commands(sender));
 
     let mut last_state = None;
@@ -176,6 +188,7 @@ fn main() -> Result<()> {
                     }
                 }
                 Ok(Event::Changed) => {}
+                Ok(Event::Internet(status)) => print(&Message::Internet { status })?,
                 Ok(Event::Closed) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => break,
             }

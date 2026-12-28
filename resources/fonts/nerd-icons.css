@@ -25,6 +25,7 @@
 .nf-md-check_circle::before { content: "\f05e0"; }
 .nf-md-clipboard_check_outline::before { content: "\f08a8"; }
 .nf-md-help_circle::before { content: "\f02d7"; }
+.nf-md-earth_off::before { content: "\f01e9"; }
 .nf-md-ethernet_cable::before { content: "\f0201"; }
 .nf-md-heart_pulse::before { content: "\f05f6"; }
 .nf-md-microsoft_azure_devops::before { content: "\f0fd5"; }

@@ -14,12 +14,14 @@ function getCommand(mode) {
 }
 
 // Runs the helper as long as this widget is open. `mode` is `bar`, or `art` to get
-// the album art too. Returns the state, the album art by id, the last error, and
-// functions to send a command and to stop the helper.
+// the album art too. Returns the state, the album art by id, the last error, functions
+// to send a command and to stop the helper, and for `bar` whether there is internet:
+// `online`, `intercepted`, `offline`, or null when that isn't known.
 export function createMedia(mode) {
   const [state, setState] = createSignal(null);
   const [art, setArt] = createSignal({});
   const [error, setError] = createSignal('');
+  const [internet, setInternet] = createSignal(null);
   const early = [];
   let pid = null;
   let stopped = false;
@@ -33,6 +35,8 @@ export function createMedia(mode) {
       setState(message);
     } else if (message.type === 'art') {
       setArt(previous => ({ ...previous, [message.id]: message.url }));
+    } else if (message.type === 'internet') {
+      setInternet(message.status);
     } else if (message.type === 'error') {
       setError(message.message);
       clearTimeout(errorTimer);
@@ -52,6 +56,7 @@ export function createMedia(mode) {
     } else if (type === 'terminated') {
       pid = null;
       setState(null);
+      setInternet(null);
       retry();
     }
   }
@@ -116,7 +121,7 @@ export function createMedia(mode) {
     stop();
   });
 
-  return { state, art, error, send, stop };
+  return { state, art, error, internet, send, stop };
 }
 
 // Whether the bar shows the title of the media. The popup changes it, and the bars on

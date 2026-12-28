@@ -9,8 +9,8 @@ const bin = join(helper, '..', 'bin');
 const name = process.platform === 'win32' ? 'media-helper.exe' : 'media-helper';
 
 function build() {
-  if (!['win32', 'darwin'].includes(process.platform)) {
-    console.warn('\nSkipped the media helper: it does not support this system yet. See "Linux" in the README.');
+  if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
+    console.warn('\nSkipped the media helper: it does not support this system.');
     return;
   }
 

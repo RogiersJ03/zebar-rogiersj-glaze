@@ -4,13 +4,15 @@ Official RogiersJ Zebar pack.
 
 Zebar loads the built SolidJS bar from `dist/glazewm.html`. Click its clock to
 open the calendar, the GitHub icon to see your notifications, the Azure DevOps icon to
-see your pull requests and work items, or the music icon to control media and audio. The battery indicator changes color below 20%.
+see your pull requests and work items, or the music icon to control media and audio. The battery indicator changes color below 20%,
+and the network icon when there is [no internet](#internet-connection).
 
 After editing the source, run `pnpm install` and `pnpm build`
 with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
 `zpack.json`, use "Empty cache & reload configs" in the menu of Zebar's tray icon.
 
-`pnpm build` also builds the media helper, for the system that you run it on. That
+`pnpm build` also builds the media helper, for the system that you run it on. It also
+checks the internet connection. That
 needs [Rust](https://rustup.rs); without it, everything else is still built. The
 helper isn't in git, so **run `pnpm build` once after cloning**. `pnpm build:helper`
 only builds the helper.
@@ -35,10 +37,41 @@ only builds the helper.
 - [ ] Open links in the browser without `rundll32`.
 - [ ] Test the whole bar on macOS and Linux.
 - [ ] Test media and audio on macOS, with the [checklist](#macos).
-- [ ] Build the media helper for Linux, once Zebar works there.
+- [ ] Test the internet check on macOS and Linux. It uses the same code on every system.
+- [ ] Add media and audio to the helper for Linux, once Zebar works there.
 
 GlazeWM runs on Windows and macOS. Zebar's own `media`, `audio` and `systray`
 providers only exist on Windows, which is why this pack has its own media helper.
+
+## Internet connection
+
+The network icon becomes a red crossed-out globe when you are connected to a network,
+but can't reach the internet. Its tooltip says so too, and whether something else
+answered, which is usually a network that asks you to sign in.
+
+The media helper checks this for the bar (`helper/src/internet.rs`), on every system. It
+requests <http://www.msftconnecttest.com/connecttest.txt>, the page that Windows itself
+uses, and <http://cp.cloudflare.com/generate_204> if that fails. It does so every
+15 seconds, or 5 seconds while there is no internet, so it can take up to about
+25 seconds to notice an outage. On Windows, it also checks again as soon as Windows
+notices a change.
+
+What Windows reports isn't used as the answer: it can miss an outage behind the router,
+and can say that there is no internet for a while after connecting.
+
+Things that it doesn't notice, or gets wrong:
+
+- An outage that is shorter than the time between two checks.
+- A site or service that is down while the rest works. Add a [health check](#health-checks).
+- Slow or unstable internet, as long as a check gets its answer within 5 seconds.
+- HTTPS that is blocked while HTTP works, or a VPN that only breaks some addresses.
+- A sign-in page that lets these two test pages through.
+- IPv4 or IPv6 that is broken while the other works.
+- A network that only allows internet through a proxy, or that blocks both pages, is
+  shown as having no internet.
+- Without the helper, the icon only shows whether there is a network.
+
+`cargo test --manifest-path helper/Cargo.toml` tests the check.
 
 ## Media and audio
 
@@ -106,7 +139,7 @@ device. It needs the "Screen & System Audio Recording" permission.
 
 ### Linux
 
-**Not built yet, because Zebar 3.3.1 itself doesn't work well enough there.** Widgets
+**Only the internet check is built, because Zebar 3.3.1 itself doesn't work well enough there.** Widgets
 aren't allowed to use providers: `listen_provider not allowed`
 ([zebar#311](https://github.com/glzr-io/zebar/issues/311)). The shell commands that start
 the helper have the same problem. [zebar#312](https://github.com/glzr-io/zebar/pull/312)
@@ -135,13 +168,11 @@ version covers both. Useful crates are [`mpris`](https://crates.io/crates/mpris)
 
 Steps:
 
-1. Add `helper/src/linux.rs` with a `Backend` that has the same four functions as
-   `windows.rs`: `new`, `state`, `take_art` and `run`. Load it in `main.rs`, next to the
-   others, and remove the `compile_error!` for Linux.
+1. Fill in the `Backend` in `helper/src/linux.rs`: `new`, `state`, `take_art` and `run`,
+   like in `windows.rs`.
 2. Add its crates to `helper/Cargo.toml` under
    `[target.'cfg(target_os = "linux")'.dependencies]`.
-3. Allow `linux` in `helper/build.js`.
-4. The bar and the popup need no changes. They already start `bin/media-helper` with
+3. The bar and the popup need no changes. They already start `bin/media-helper` with
    `sh` on anything but Windows, and `zpack.json` allows that.
 
 Things to know:

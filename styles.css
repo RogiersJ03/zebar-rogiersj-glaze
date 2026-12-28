@@ -235,6 +235,10 @@ body,
   margin-right: 0;
 }
 
+.network.no-internet i {
+  color: var(--danger);
+}
+
 .network-rates {
   display: grid;
   grid-auto-flow: column;
