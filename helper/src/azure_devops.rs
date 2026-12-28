@@ -12,19 +12,45 @@ use reqwest::header::ACCEPT;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::{files, net, secrets, Result};
+use crate::{config, files, net, secrets, Result};
 
-const CONFIG: &str = "zebar-azure-devops.json";
+const TOKENS: &str = "zebar-azure-devops.json";
 const API: &str = "https://dev.azure.com";
 const RELEASE_API: &str = "https://vsrm.dev.azure.com";
 const VERSION: &str = "api-version=7.1";
 const ANONYMOUS_ID: &str = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
-const PAGE_SIZE: usize = 8;
 const CHUNK_SIZE: usize = 100;
 const MAX_WORK_ITEMS: usize = 1000;
 /// The API returns at most this many work items at once.
 const WORK_ITEM_BATCH: usize = 200;
 const MAX_CONNECTIONS: usize = 20;
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum Action {
+    /// Counts what waits in each organization.
+    Badge,
+    /// With an empty organization, all of them are used.
+    List { organization: String, tab: Tab, filter: Filter, page: usize },
+    Save { organization: String, token: String },
+    Remove { organization: String },
+}
+
+#[derive(Clone, Copy, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Tab {
+    Reviews,
+    Mine,
+    Work,
+    Approvals,
+}
+
+#[derive(Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub enum Filter {
+    Active,
+    All,
+}
 
 #[derive(Default, Deserialize, Serialize)]
 struct Config {
@@ -95,31 +121,30 @@ impl Request {
     }
 }
 
-pub fn run(arguments: &[&str]) -> Result<Value> {
-    // Without an organization, all of them are used.
-    let name = std::env::var("ZEBAR_DEVOPS_ORGANIZATION").unwrap_or_default();
-    let saved = match files::read(CONFIG)? {
+pub fn run(action: Action) -> Result<Value> {
+    let saved = match files::read(&files::token_path(TOKENS)?)? {
         Some(text) => serde_json::from_str::<Config>(&text)?.organizations,
         None => Vec::new(),
     };
     // Redirects aren't followed: a rejected token is redirected to a sign-in page.
     let client = net::client(Duration::from_secs(20)).build()?;
-    match arguments {
-        ["save"] => save(&client, saved, &name, &std::env::var("ZEBAR_DEVOPS_TOKEN")?),
-        ["remove"] => {
+    match action {
+        Action::Save { organization, token } => save(&client, saved, &organization, &token),
+        Action::Remove { organization: name } => {
             let organizations: Vec<_> =
                 saved.into_iter().filter(|saved| !saved.name.eq_ignore_ascii_case(&name)).collect();
             write_config(organizations)?;
             secrets::forget(&account(&name));
             Ok(json!({ "saved": true }))
         }
-        ["badge"] => Ok(badge(&client, connect(&client, saved, &name))),
-        ["list", tab, filter, page] => {
-            let page = page.parse().ok().filter(|page| (1..=1000).contains(page));
-            let page = page.ok_or("That page does not exist.")?;
-            list(&client, connect(&client, saved, &name), tab, filter == &"all", page)
+        Action::Badge => Ok(badge(&client, connect(&client, saved, ""))),
+        Action::List { organization, tab, filter, page } => {
+            if !(1..=1000).contains(&page) {
+                return Err("That page does not exist.".into());
+            }
+            let organizations = connect(&client, saved, &organization);
+            Ok(list(&client, organizations, tab, filter == Filter::All, page))
         }
-        _ => Err("Unknown action.".into()),
     }
 }
 
@@ -128,7 +153,8 @@ fn account(organization: &str) -> String {
 }
 
 fn write_config(organizations: Vec<Saved>) -> Result<()> {
-    files::write(CONFIG, &serde_json::to_string_pretty(&Config { organizations })?)
+    let text = serde_json::to_string_pretty(&Config { organizations })?;
+    files::write(&files::token_path(TOKENS)?, &text)
 }
 
 fn is_name(name: &str) -> bool {
@@ -389,29 +415,31 @@ fn badge(client: &Client, organizations: Vec<Organization>) -> Value {
 fn list(
     client: &Client,
     organizations: Vec<Organization>,
-    tab: &str,
+    tab: Tab,
     with_all: bool,
     page: usize,
-) -> Result<Value> {
+) -> Value {
+    let page_size = config::settings()["popups"]["itemsPerPage"].as_u64().unwrap_or(8) as usize;
     // The organizations and projects are sorted together, so the first pages of each are
     // needed to know what is on this page. One more item tells if there is a next page.
-    let needed = page * PAGE_SIZE + 1;
+    let needed = page * page_size + 1;
     let queries = match tab {
-        "work" => find_work_items(client, &organizations, with_all),
+        Tab::Work => find_work_items(client, &organizations, with_all),
         _ => Vec::new(),
     };
     let mut requests = match tab {
-        "reviews" | "mine" => pull_requests(&organizations, tab == "mine", with_all, needed),
-        "approvals" => approvals(&organizations, with_all, needed),
-        "work" => queries
+        Tab::Reviews | Tab::Mine => {
+            pull_requests(&organizations, tab == Tab::Mine, with_all, needed)
+        }
+        Tab::Approvals => approvals(&organizations, with_all, needed),
+        Tab::Work => queries
             .iter()
             .flat_map(|query| read_work_items(query, &organizations[query.organization].name, needed))
             .collect(),
-        _ => return Err("Unknown tab.".into()),
     };
     send(client, &organizations, &mut requests);
 
-    let (total, is_complete) = if tab == "work" {
+    let (total, is_complete) = if tab == Tab::Work {
         (queries.iter().map(|query| work_item_ids(query).count()).sum(), true)
     } else {
         // A full response can have more behind it, unless a next one was requested too.
@@ -435,7 +463,7 @@ fn list(
         // These all are in UTC, but the length of the fraction differs.
         std::cmp::Reverse(text(&item["date"]).trim_end_matches('Z').to_string())
     });
-    let items: Vec<_> = items.into_iter().skip((page - 1) * PAGE_SIZE).take(PAGE_SIZE).collect();
+    let items: Vec<_> = items.into_iter().skip((page - 1) * page_size).take(page_size).collect();
     let errors: Vec<_> = organizations
         .iter()
         .enumerate()
@@ -447,12 +475,12 @@ fn list(
             Some(json!({ "organization": organization.name, "error": error }))
         })
         .collect();
-    Ok(json!({
+    json!({
         "items": items,
-        "hasMore": total > page * PAGE_SIZE,
-        "pageCount": is_complete.then(|| total.div_ceil(PAGE_SIZE).max(1)),
+        "hasMore": total > page * page_size,
+        "pageCount": is_complete.then(|| total.div_ceil(page_size).max(1)),
         "errors": errors,
-    }))
+    })
 }
 
 fn work_item_ids(query: &Request) -> impl Iterator<Item = u64> + '_ {

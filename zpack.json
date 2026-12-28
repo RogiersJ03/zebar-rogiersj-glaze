@@ -22,8 +22,8 @@
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (bar|github unread|azure-devops badge|health check)$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (bar|github unread|azure-devops badge|health check)$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper$" }
         ]
       },
       "presets": [
@@ -89,8 +89,8 @@
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open github|github (unread|save|all [1-9][0-9]*))$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open github|github (unread|save|all [1-9][0-9]*))$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper$" }
         ]
       },
       "presets": [
@@ -121,8 +121,8 @@
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open azure-devops|azure-devops (badge|save|remove|list (reviews|mine|work|approvals) (active|all) [1-9][0-9]*))$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open azure-devops|azure-devops (badge|save|remove|list (reviews|mine|work|approvals) (active|all) [1-9][0-9]*))$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper$" }
         ]
       },
       "presets": [
@@ -153,8 +153,8 @@
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open web|health (check|read|save|edit))$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open web|health (check|read|save|edit))$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper$" }
         ]
       },
       "presets": [
@@ -185,8 +185,8 @@
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe art$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper art$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper$" }
         ]
       },
       "presets": [

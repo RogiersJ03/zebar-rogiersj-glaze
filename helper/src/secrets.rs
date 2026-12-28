@@ -14,8 +14,7 @@ mod system {
 
     use crate::Result;
 
-    // The same format as `ConvertFrom-SecureString` in PowerShell, which saved the
-    // tokens before: UTF-16, encrypted, in hexadecimal.
+    // UTF-16, encrypted, in hexadecimal.
     pub fn seal(_account: &str, token: &str) -> Result<String> {
         let mut bytes: Vec<u8> = token.encode_utf16().flat_map(u16::to_le_bytes).collect();
         let input = blob(&mut bytes);

@@ -1,18 +1,23 @@
-//! Does everything for the widgets that a web page can't. Most commands print one JSON
-//! result and stop.
+//! Does everything for the widgets that a web page can't. One helper runs as long as the
+//! bar is open, and works for the bar and all popups.
 //!
-//! `bar` and `art` keep running. They report what is playing, the apps that make sound
-//! and the audio outputs, and control them. They print one JSON message per line and
-//! read one JSON command per line. Every system has its own `Backend`, but the messages
-//! are the same. For the bar, it also reports whether the internet can be reached.
+//! It reads one JSON request per line, like `{"id":"1","call":{"github":{"action":"unread"}}}`,
+//! and prints one JSON message per line: a reply with the same id, or something that
+//! changed. Every part has its own file, and every request its own thread, so a slow one
+//! never holds up the rest. A new part only needs a line in `Call` and in `run`.
+//!
+//! Media and audio stay on the main thread. Every system has its own `Backend` for those.
 
 use std::io::{self, BufRead, Write};
+use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::{Deserialize, Serialize};
+use serde_json::Value;
 
+mod azure_devops;
 #[cfg(target_os = "linux")]
 #[path = "linux.rs"]
 mod backend;
@@ -22,7 +27,7 @@ mod backend;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod backend;
-mod azure_devops;
+mod config;
 mod files;
 mod github;
 mod health;
@@ -39,9 +44,43 @@ use internet::Internet;
 
 pub type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
-/// Zebar doesn't stop the processes of a widget that closes, so stop when the
-/// widget no longer sends anything. It pings every 30 seconds.
+/// Zebar doesn't stop the processes of a widget that closes, so stop when the widget no
+/// longer sends anything. It pings every 30 seconds.
 const MAX_SILENCE: Duration = Duration::from_secs(150);
+/// The systems don't report every audio change, so look for them as well: more often
+/// while the media popup is open, which says so every few seconds.
+const INTERVAL: Duration = Duration::from_millis(1000);
+const POPUP_INTERVAL: Duration = Duration::from_millis(500);
+const POPUP_SILENCE: Duration = Duration::from_secs(10);
+/// How long to wait before trying media and audio again after they failed to start.
+const RETRY: Duration = Duration::from_secs(10);
+
+/// What the widgets can ask for.
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum Call {
+    Ping,
+    /// The media popup is open.
+    WatchMedia,
+    Media(Command),
+    Config(config::Action),
+    Github(github::Action),
+    AzureDevops(azure_devops::Action),
+    Health(health::Action),
+    Open(open::Link),
+}
+
+fn run(call: Call) -> Result<Value> {
+    match call {
+        Call::Config(action) => config::run(action),
+        Call::Github(action) => github::run(action),
+        Call::AzureDevops(action) => azure_devops::run(action),
+        Call::Health(action) => health::run(action),
+        Call::Open(link) => open::run(link),
+        // The main thread handles these.
+        Call::Ping | Call::WatchMedia | Call::Media(_) => Ok(Value::Null),
+    }
+}
 
 #[derive(Clone, Default, PartialEq, Serialize)]
 pub struct State {
@@ -96,10 +135,9 @@ pub struct Output {
     pub is_default: bool,
 }
 
-#[derive(Debug, Deserialize)]
+#[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
 pub enum Command {
-    Ping,
     Toggle { id: String },
     Next { id: String },
     Previous { id: String },
@@ -114,116 +152,149 @@ pub enum Command {
 
 #[derive(Serialize)]
 #[serde(tag = "type", rename_all = "camelCase")]
-enum Message<'a> {
+pub enum Message<'a> {
+    Reply { id: &'a str, result: Option<Value>, error: Option<String> },
+    Config { settings: &'a Value, error: Option<&'a str> },
+    Internet { status: Internet },
     State(&'a State),
     Art { id: &'a str, url: &'a str },
+    /// Something went wrong with media or audio.
     Error { message: String },
-    Internet { status: Internet },
 }
 
 pub enum Event {
-    Line(String),
+    /// The widgets are still there.
+    Ping,
+    WatchMedia,
+    Media(Command),
     /// The backend noticed a change.
     Changed,
-    Internet(Internet),
     Closed,
 }
 
-fn print(message: &Message) -> Result<()> {
+pub fn print(message: &Message) -> Result<()> {
+    let mut line = serde_json::to_vec(message)?;
+    line.push(b'\n');
     let mut stdout = io::stdout().lock();
-    serde_json::to_writer(&mut stdout, message)?;
-    stdout.write_all(b"\n")?;
+    stdout.write_all(&line)?;
     stdout.flush()?;
     Ok(())
 }
 
-fn read_commands(events: Sender<Event>) {
+fn read_requests(events: Sender<Event>) {
     for line in io::stdin().lock().lines() {
         let Ok(line) = line else { break };
-        if events.send(Event::Line(line)).is_err() {
+        // Never print what is wrong with a request: it can have a token in it.
+        let mut request = serde_json::from_str::<Value>(&line).unwrap_or_default();
+        let id = request["id"].as_str().map(str::to_string);
+        let call = request.get_mut("call").map(Value::take).unwrap_or_default();
+        let event = match serde_json::from_value(call) {
+            Ok(Call::Ping) => Event::Ping,
+            Ok(Call::WatchMedia) => Event::WatchMedia,
+            Ok(Call::Media(command)) => Event::Media(command),
+            Ok(call) => {
+                thread::spawn(move || reply(id, || run(call)));
+                Event::Ping
+            }
+            Err(_) => {
+                reply(id, || Err("The helper doesn't know this request.".into()));
+                Event::Ping
+            }
+        };
+        if events.send(event).is_err() {
             return;
         }
     }
     let _ = events.send(Event::Closed);
 }
 
-fn main() -> Result<()> {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
-    let result = match arguments.as_slice() {
-        ["bar"] => return watch(false),
-        ["art"] => return watch(true),
-        ["azure-devops", arguments @ ..] => azure_devops::run(arguments)?,
-        ["github", action] => github::run(action, None)?,
-        ["github", action, page] => github::run(action, Some(page))?,
-        ["health", action] => health::run(action)?,
-        ["open", kind] => open::run(kind)?,
-        _ => return Err("Unknown command.".into()),
+/// Always replies, even when the work fails in a way that nobody expected.
+fn reply(id: Option<String>, work: impl FnOnce() -> Result<Value>) {
+    let result = catch_unwind(AssertUnwindSafe(work))
+        .unwrap_or_else(|_| Err("The request failed.".into()));
+    let Some(id) = id else { return };
+    let (result, error) = match result {
+        Ok(result) => (Some(result), None),
+        Err(error) => (None, Some(error.to_string())),
     };
-    println!("{result}");
-    Ok(())
+    let _ = print(&Message::Reply { id: &id, result, error });
 }
 
-fn watch(with_art: bool) -> Result<()> {
-    // The systems don't report every audio change, so look for them as well.
-    let interval = Duration::from_millis(if with_art { 500 } else { 1000 });
-
+fn main() -> Result<()> {
     let (sender, events) = mpsc::channel();
-    let mut backend = Backend::new(sender.clone(), with_art)?;
-    if !with_art {
-        let sender = sender.clone();
-        thread::spawn(move || internet::watch(sender));
-    }
-    thread::spawn(move || read_commands(sender));
+    config::prepare();
+    thread::spawn(config::watch);
+    thread::spawn(internet::watch);
+    let requests = sender.clone();
+    thread::spawn(move || read_requests(requests));
 
+    let mut backend = None;
+    let mut last_start: Option<Instant> = None;
     let mut last_state = None;
-    let mut last_line = Instant::now();
     let mut last_error = String::new();
+    let mut last_request = Instant::now();
+    let mut last_popup: Option<Instant> = None;
     loop {
-        match backend.state() {
-            Ok(state) => {
-                last_error.clear();
-                for (id, url) in backend.take_art() {
-                    print(&Message::Art { id: &id, url: &url })?;
-                }
-                if last_state.as_ref() != Some(&state) {
-                    print(&Message::State(&state))?;
-                    last_state = Some(state);
-                }
+        // Everything else still works without media and audio.
+        if backend.is_none() && last_start.is_none_or(|start| start.elapsed() > RETRY) {
+            last_start = Some(Instant::now());
+            match Backend::new(sender.clone()) {
+                Ok(started) => backend = Some(started),
+                Err(error) => print_new_error(&mut last_error, error.to_string())?,
             }
-            Err(error) => {
-                let message = error.to_string();
-                if message != last_error {
-                    print(&Message::Error { message: message.clone() })?;
-                    last_error = message;
+        }
+        if let Some(backend) = &mut backend {
+            match backend.state() {
+                Ok(state) => {
+                    last_error.clear();
+                    for (id, url) in backend.take_art() {
+                        print(&Message::Art { id: &id, url: &url })?;
+                    }
+                    if last_state.as_ref() != Some(&state) {
+                        print(&Message::State(&state))?;
+                        last_state = Some(state);
+                    }
                 }
+                Err(error) => print_new_error(&mut last_error, error.to_string())?,
             }
         }
 
         // Handle everything that is waiting before looking at the state again.
-        let mut event = events.recv_timeout(interval);
+        let has_popup = last_popup.is_some_and(|popup| popup.elapsed() < POPUP_SILENCE);
+        let mut event = events.recv_timeout(if has_popup { POPUP_INTERVAL } else { INTERVAL });
         loop {
+            if matches!(event, Ok(Event::Ping | Event::WatchMedia | Event::Media(_))) {
+                last_request = Instant::now();
+            }
             match event {
-                Ok(Event::Line(line)) => {
-                    last_line = Instant::now();
-                    let result = serde_json::from_str(&line)
-                        .map_err(Into::into)
-                        .and_then(|command| backend.run(command));
+                Ok(Event::Ping | Event::Changed) => {}
+                Ok(Event::WatchMedia) => last_popup = Some(Instant::now()),
+                Ok(Event::Media(command)) => {
+                    let result = match &mut backend {
+                        Some(backend) => backend.run(command),
+                        None => Err("Media and audio are not available.".into()),
+                    };
                     if let Err(error) = result {
                         print(&Message::Error { message: error.to_string() })?;
                     }
                 }
-                Ok(Event::Changed) => {}
-                Ok(Event::Internet(status)) => print(&Message::Internet { status })?,
                 Ok(Event::Closed) | Err(RecvTimeoutError::Disconnected) => return Ok(()),
                 Err(RecvTimeoutError::Timeout) => break,
             }
             event = events.recv_timeout(Duration::ZERO);
         }
-        if last_line.elapsed() > MAX_SILENCE {
+        if last_request.elapsed() > MAX_SILENCE {
             return Ok(());
         }
     }
+}
+
+fn print_new_error(last_error: &mut String, message: String) -> Result<()> {
+    if message != *last_error {
+        print(&Message::Error { message: message.clone() })?;
+        *last_error = message;
+    }
+    Ok(())
 }
 
 pub fn art_id(bytes: &[u8]) -> String {
@@ -239,4 +310,34 @@ pub fn to_percent(volume: f32) -> u8 {
 
 pub fn from_percent(volume: u8) -> f32 {
     f32::from(volume.min(100)) / 100.0
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn knows_the_requests_of_the_widgets() {
+        for call in [
+            json!("ping"),
+            json!("watchMedia"),
+            json!({ "media": { "type": "seek", "id": "a", "position": 1.5 } }),
+            json!({ "config": { "action": "edit" } }),
+            json!({ "github": { "action": "unread" } }),
+            json!({ "github": { "action": "all", "page": 2 } }),
+            json!({ "azureDevops": { "action": "badge" } }),
+            json!({ "azureDevops": {
+                "action": "list", "organization": "", "tab": "reviews", "filter": "active", "page": 1,
+            } }),
+            json!({ "health": { "action": "check" } }),
+            json!({ "health": { "action": "add", "check": { "url": "https://a" } } }),
+            json!({ "open": { "kind": "github", "url": "https://github.com/" } }),
+        ] {
+            assert!(serde_json::from_value::<Call>(call.clone()).is_ok(), "{call}");
+        }
+        for call in [json!(null), json!("other"), json!({ "github": { "action": "delete" } })] {
+            assert!(serde_json::from_value::<Call>(call.clone()).is_err(), "{call}");
+        }
+    }
 }

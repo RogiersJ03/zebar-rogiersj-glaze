@@ -1,64 +1,54 @@
-import { createShared, runHelper } from './helper.js';
+import { callHelper } from './helper.js';
+import { settings } from './settings.js';
+import { createShared } from './shared.js';
 
 export const healthErrors = {
-  'bad-config': 'The config file is not valid JSON. Use "Edit JSON" to fix it.',
   unavailable: 'Could not run the health checks.',
 };
 
+// What the results depend on.
+const getVersion = () => JSON.stringify(settings().health);
+
+// Returns the results, a function to check now, and one to check when it's time.
 export function createHealth() {
-  return createShared('health', async previous => {
+  const [health, refresh] = createShared('health', async previous => {
     try {
-      return await runHelper(['health', 'check']);
+      const { checks } = await callHelper({ health: { action: 'check' } });
+      return { checks, version: getVersion() };
     } catch (error) {
       console.error('Could not run the health checks.', error);
-      return { ...previous, error: 'unavailable' };
+      return { checks: previous.checks, version: getVersion(), error: 'unavailable' };
     }
   });
-}
 
-// Always start from the file, so that edits made by hand are kept.
-async function updateConfig(change) {
-  const { text } = await runHelper(['health', 'read']);
-  const config = JSON.parse(text);
-  config.checks = change(config.checks ?? []);
-  const { saved } = await runHelper(['health', 'save'], {
-    ZEBAR_HEALTH_CONFIG: `${JSON.stringify(config, null, 2)}\n`,
+  const refreshIfDue = () => refresh(({ checks, version }) => {
+    if (version !== getVersion()) return 0;
+    // While offline, check often so that the results are back soon after reconnecting.
+    return checks?.some(check => check.unknown) ? 4000 : settings().health.intervalSeconds * 1000;
   });
-  if (!saved) throw new Error('The health check config was not saved.');
+
+  return [health, refresh, refreshIfDue];
 }
 
 export function addCheck(check) {
-  return updateConfig(checks => [...checks, check]);
-}
-
-function findCheck(checks, { name, url }) {
-  const index = checks.findIndex(check => (check?.name ?? '') === name && check?.url === url);
-  if (index === -1) throw new Error('The check is no longer in the config file.');
-  return index;
+  return callHelper({ health: { action: 'add', check } });
 }
 
 // Keeps the position of the check and any other settings it has.
-export function editCheck(original, changes) {
-  return updateConfig(checks => {
-    const index = findCheck(checks, original);
-    return checks.with(index, { ...checks[index], ...changes });
-  });
+export function editCheck({ name, url }, changes) {
+  return callHelper({ health: { action: 'edit', original: { name, url }, changes } });
 }
 
-export function removeCheck(original) {
-  return updateConfig(checks => checks.toSpliced(findCheck(checks, original), 1));
+export function removeCheck({ name, url }) {
+  return callHelper({ health: { action: 'remove', original: { name, url } } });
 }
 
-export function editConfig() {
-  return runHelper(['health', 'edit']);
-}
-
-// Returns undefined when nothing is filled in, so that the setting is left out of
-// the config, and null when it isn't a status or a list of them.
+// Returns null when nothing is filled in, which removes the setting, and undefined when
+// it isn't a status or a list of them.
 export function parseStatus(input) {
   const statuses = input.split(/[\s,]+/).filter(Boolean);
-  if (!statuses.every(status => /^[1-5]\d\d$/.test(status))) return null;
-  return statuses.length > 1 ? statuses.map(Number) : statuses.map(Number)[0];
+  if (!statuses.every(status => /^[1-5]\d\d$/.test(status))) return undefined;
+  return statuses.length > 1 ? statuses.map(Number) : statuses.map(Number)[0] ?? null;
 }
 
 // Returns null when the address can't be checked.

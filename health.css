@@ -11,6 +11,11 @@ footer form {
   margin: 6px 0 0;
 }
 
+.settings-error {
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
 .interval {
   color: var(--muted);
   font-size: 10px;

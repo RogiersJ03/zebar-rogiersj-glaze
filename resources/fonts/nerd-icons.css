@@ -1,60 +1,11 @@
-/* Nerd Fonts v3.5.1 symbols used by this widget. */
-@font-face {
-  font-family: "NerdFontsSymbols Nerd Font";
-  src: url("./NerdFontsSymbols.woff2") format("woff2");
-  font-display: swap;
-}
+/* Nerd Fonts v3.5.1 symbols. The build replaces the line below with the font and a class
+   for each icon that the widgets use, see icons.js. */
+@nerd-icons;
 
 .nf {
-  font-family: "NerdFontsSymbols Nerd Font";
+  font-family: "Nerd Icons";
   font-style: normal;
   font-weight: normal;
   line-height: 1;
   -webkit-font-smoothing: antialiased;
 }
-
-.nf-fa-battery_0::before { content: "\f244"; }
-.nf-fa-battery_1::before { content: "\f243"; }
-.nf-fa-battery_2::before { content: "\f242"; }
-.nf-fa-battery_3::before { content: "\f241"; }
-.nf-fa-battery_4::before { content: "\f240"; }
-.nf-fa-github::before { content: "\f09b"; }
-.nf-fa-windows::before { content: "\f17a"; }
-.nf-fae-chip::before { content: "\e266"; }
-.nf-md-alert_circle::before { content: "\f0028"; }
-.nf-md-check_circle::before { content: "\f05e0"; }
-.nf-md-clipboard_check_outline::before { content: "\f08a8"; }
-.nf-md-help_circle::before { content: "\f02d7"; }
-.nf-md-earth_off::before { content: "\f01e9"; }
-.nf-md-ethernet_cable::before { content: "\f0201"; }
-.nf-md-heart_pulse::before { content: "\f05f6"; }
-.nf-md-microsoft_azure_devops::before { content: "\f0fd5"; }
-.nf-md-music_note::before { content: "\f0387"; }
-.nf-md-pause::before { content: "\f03e4"; }
-.nf-md-pencil::before { content: "\f03eb"; }
-.nf-md-play::before { content: "\f040a"; }
-.nf-md-power_plug::before { content: "\f06a5"; }
-.nf-md-refresh::before { content: "\f0450"; }
-.nf-md-rocket_launch_outline::before { content: "\f14df"; }
-.nf-md-shield_lock_outline::before { content: "\f0ccc"; }
-.nf-md-skip_next::before { content: "\f04ad"; }
-.nf-md-skip_previous::before { content: "\f04ae"; }
-.nf-md-swap_horizontal::before { content: "\f04e1"; }
-.nf-md-swap_vertical::before { content: "\f04e2"; }
-.nf-md-volume_high::before { content: "\f057e"; }
-.nf-md-volume_low::before { content: "\f057f"; }
-.nf-md-volume_medium::before { content: "\f0580"; }
-.nf-md-volume_off::before { content: "\f0581"; }
-.nf-md-wifi_strength_1::before { content: "\f091f"; }
-.nf-md-wifi_strength_2::before { content: "\f0922"; }
-.nf-md-wifi_strength_3::before { content: "\f0925"; }
-.nf-md-wifi_strength_4::before { content: "\f0928"; }
-.nf-md-wifi_strength_off_outline::before { content: "\f092e"; }
-.nf-md-wifi_strength_outline::before { content: "\f092f"; }
-.nf-oct-bell::before { content: "\f49a"; }
-.nf-oct-comment_discussion::before { content: "\f442"; }
-.nf-oct-cpu::before { content: "\f4bc"; }
-.nf-oct-git_commit::before { content: "\f417"; }
-.nf-oct-git_pull_request::before { content: "\f407"; }
-.nf-oct-issue_opened::before { content: "\f41b"; }
-.nf-oct-tag::before { content: "\f412"; }

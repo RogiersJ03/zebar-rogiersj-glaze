@@ -144,7 +144,6 @@ struct Sound {
 
 pub struct Backend {
     events: Sender<Event>,
-    with_art: bool,
     manager: Option<SessionManager>,
     players_stale: Arc<AtomicBool>,
     players: Vec<Player>,
@@ -156,7 +155,7 @@ pub struct Backend {
 }
 
 impl Backend {
-    pub fn new(events: Sender<Event>, with_art: bool) -> Result<Self> {
+    pub fn new(events: Sender<Event>) -> Result<Self> {
         unsafe {
             CoInitializeEx(None, COINIT_MULTITHREADED).ok()?;
         }
@@ -169,7 +168,6 @@ impl Backend {
         };
         Ok(Self {
             events,
-            with_art,
             manager,
             players_stale,
             players: Vec::new(),
@@ -220,7 +218,6 @@ impl Backend {
 
     pub fn run(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::Ping => {}
             Command::Toggle { id } => {
                 accepted(wait(self.session(&id)?.TryTogglePlayPauseAsync()?)?)?
             }
@@ -395,11 +392,10 @@ impl Backend {
                 eprintln!("Can't list what is playing: {error}");
             }
         }
-        let with_art = self.with_art;
         let mut media = Vec::new();
         for player in &mut self.players {
             if player.stale.swap(false, Ordering::Relaxed) {
-                match read_properties(player, with_art) {
+                match read_properties(player) {
                     Ok(Some(art)) => self.new_art.push(art),
                     Ok(None) => {}
                     Err(error) => eprintln!("Can't read the media of {}: {error}", player.app),
@@ -495,13 +491,10 @@ fn accepted(accepted: bool) -> Result<()> {
 }
 
 /// Returns the id and URL of the album art, when it's new.
-fn read_properties(player: &mut Player, with_art: bool) -> Result<Option<(String, String)>> {
+fn read_properties(player: &mut Player) -> Result<Option<(String, String)>> {
     let properties = wait(player.session.TryGetMediaPropertiesAsync()?)?;
     player.title = properties.Title()?.to_string();
     player.artist = properties.Artist()?.to_string();
-    if !with_art {
-        return Ok(None);
-    }
     // There is no thumbnail when this fails.
     let art = properties.Thumbnail().ok().and_then(|thumbnail| {
         read_art(&thumbnail)

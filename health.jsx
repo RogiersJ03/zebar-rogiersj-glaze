@@ -1,7 +1,9 @@
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { addCheck, createHealth, editCheck, editConfig, healthErrors, parseAddress, parseStatus, removeCheck } from './health.js';
-import { createPopup, openLink } from './helper.js';
+import { addCheck, createHealth, editCheck, healthErrors, parseAddress, parseStatus, removeCheck } from './health.js';
+import { openLink, stopHelper } from './helper.js';
+import { editSettings, settings, settingsError } from './settings.js';
+import { createPopup } from './shared.js';
 
 // Adds a check, or edits `props.check` when that is given.
 function CheckForm(props) {
@@ -19,12 +21,12 @@ function CheckForm(props) {
     event.preventDefault();
     if (props.busy) return;
     const newUrl = parseAddress(address());
-    const newStatus = isTcp() ? undefined : parseStatus(statusInput.value);
+    const newStatus = isTcp() ? null : parseStatus(statusInput.value);
     if (!newUrl) {
       setError('Use a web address, or tcp://host:port.');
     } else if (newUrl !== url && props.checks.some(check => check.url === newUrl)) {
       setError('That address is already in the list.');
-    } else if (newStatus === null) {
+    } else if (newStatus === undefined) {
       setError('Use a status like 401, or several like 200, 401.');
     } else {
       setError('');
@@ -55,9 +57,9 @@ function HealthChecks() {
   const [form, setForm] = createSignal(null);
   const [removing, setRemoving] = createSignal(null);
   const [actionError, setActionError] = createSignal('');
-  const closePopup = createPopup();
+  const closePopup = createPopup(stopHelper);
 
-  // Unhealthy checks first, then unknown ones, otherwise in the order of the config file.
+  // Unhealthy checks first, then unknown ones, otherwise in the order of the settings.
   const order = check => check.healthy ? 2 : check.unknown ? 1 : 0;
   const checks = createMemo(() => [...health().checks ?? []].sort((a, b) => order(a) - order(b)));
   const summary = () => {
@@ -134,12 +136,15 @@ function HealthChecks() {
           <button type="button" title="Check now" aria-label="Check now" disabled={busy()} onClick={() => update()}>
             <i class="nf nf-md-refresh" classList={{ spinning: busy() }} aria-hidden="true"></i>
           </button>
-          <button type="button" onClick={() => openAndClose(editConfig, 'Could not open the config file.')}>Edit JSON</button>
+          <button type="button" onClick={() => openAndClose(editSettings, 'Could not open the settings.')}>Edit JSON</button>
         </div>
       </header>
 
       <div class="content" aria-live="polite" aria-busy={busy()}>
         <Show when={actionError()}><p class="message">{actionError()}</p></Show>
+        <Show when={settingsError()}>
+          <p class="message settings-error">The settings have a mistake. Use "Edit JSON" to fix it.{'\n'}{settingsError()}</p>
+        </Show>
         <Show when={health().error && !busy()}><p class="message">{healthErrors[health().error]}</p></Show>
         <Show
           when={checks().length > 0}
@@ -196,7 +201,7 @@ function HealthChecks() {
           keyed
           fallback={(
             <>
-              <span class="interval">{health().intervalSeconds ? `Checked every ${health().intervalSeconds} s` : ''}</span>
+              <span class="interval">Checked every {settings().health.intervalSeconds} s</span>
               <button type="button" onClick={() => setForm({})}>+ Add check</button>
             </>
           )}

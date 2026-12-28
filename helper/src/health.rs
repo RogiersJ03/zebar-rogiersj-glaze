@@ -1,4 +1,4 @@
-//! Runs the health checks, and reads and writes their config file.
+//! Runs the health checks, and changes the list of them in the settings.
 
 use std::net::{IpAddr, TcpStream, UdpSocket};
 use std::sync::mpsc::RecvTimeoutError;
@@ -8,44 +8,82 @@ use std::time::{Duration, Instant};
 use reqwest::blocking::Client;
 use reqwest::redirect::Policy;
 use reqwest::Url;
-use serde::Serialize;
-use serde_json::{json, Value};
+use serde::{Deserialize, Serialize};
+use serde_json::{json, Map, Value};
 
 use crate::internet::{self, Internet};
-use crate::{files, net, open, Result};
+use crate::{config, net, Result};
 
-const CONFIG: &str = "zebar-health-checks.json";
-const DEFAULT_CONFIG: &str =
-    "{\n  \"intervalSeconds\": 60,\n  \"timeoutSeconds\": 10,\n  \"checks\": []\n}\n";
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum Action {
+    Check,
+    Add { check: Map<String, Value> },
+    Edit { original: Original, changes: Map<String, Value> },
+    Remove { original: Original },
+}
 
-pub fn run(action: &str) -> Result<Value> {
-    match action {
-        "check" => Ok(check(&read()?)),
-        "read" => Ok(json!({ "text": read()? })),
-        "save" => {
-            files::write(CONFIG, &std::env::var("ZEBAR_HEALTH_CONFIG")?)?;
-            Ok(json!({ "saved": true }))
-        }
-        "edit" => {
-            let path = files::path(CONFIG)?;
-            if !path.exists() {
-                files::write(CONFIG, DEFAULT_CONFIG)?;
-            }
-            open::open_text(&path.to_string_lossy())?;
-            Ok(json!({ "opened": true }))
-        }
-        _ => Err("Unknown action.".into()),
+/// The check to change, as it was in the popup.
+#[derive(Deserialize)]
+pub struct Original {
+    name: String,
+    url: String,
+}
+
+pub fn run(action: Action) -> Result<Value> {
+    if let Action::Check = action {
+        config::reload();
+        return Ok(check(&config::settings()["health"]));
     }
+    config::change(|file| {
+        let health = file.entry("health").or_insert_with(|| json!({}));
+        let health = health.as_object_mut().ok_or("The health checks are not valid.")?;
+        let checks = health.entry("checks").or_insert_with(|| json!([]));
+        change(checks.as_array_mut().ok_or("The health checks are not a list.")?, action)
+    })?;
+    Ok(json!({ "saved": true }))
 }
 
-fn read() -> Result<String> {
-    Ok(files::read(CONFIG)?.unwrap_or_else(|| DEFAULT_CONFIG.to_string()))
+/// Keeps the order of the checks, and any other settings that they have.
+fn change(checks: &mut Vec<Value>, action: Action) -> Result<()> {
+    let find = |checks: &[Value], original: Original| {
+        checks
+            .iter()
+            .position(|check| {
+                text_of(&check["name"]) == original.name && text_of(&check["url"]) == original.url
+            })
+            .ok_or("That check is no longer in the settings.")
+    };
+    match action {
+        Action::Check => {}
+        Action::Add { check } => {
+            let mut new = Map::new();
+            set(&mut new, check);
+            checks.push(Value::Object(new));
+        }
+        Action::Edit { original, changes } => {
+            let index = find(checks, original)?;
+            if let Some(check) = checks[index].as_object_mut() {
+                set(check, changes);
+            }
+        }
+        Action::Remove { original } => {
+            let index = find(checks, original)?;
+            checks.remove(index);
+        }
+    }
+    Ok(())
 }
 
-struct Config {
-    interval: u64,
-    timeout: Duration,
-    checks: Vec<Check>,
+/// Null removes a setting.
+fn set(check: &mut Map<String, Value>, changes: Map<String, Value>) {
+    for (key, value) in changes {
+        if value.is_null() {
+            check.shift_remove(&key);
+        } else {
+            check.insert(key, value);
+        }
+    }
 }
 
 #[derive(Clone)]
@@ -82,13 +120,12 @@ enum Outcome {
     Invalid(String),
 }
 
-fn check(config: &str) -> Value {
-    let Some(config) = parse_config(config) else { return json!({ "error": "bad-config" }) };
+fn check(settings: &Value) -> Value {
     // Start every check at once, then wait for them together.
-    let timeout = config.timeout;
-    let running: Vec<_> = config
-        .checks
+    let timeout = Duration::from_secs(settings["timeoutSeconds"].as_u64().unwrap_or(10));
+    let running: Vec<_> = list(&settings["checks"])
         .into_iter()
+        .map(read_check)
         .map(|check| {
             let job = check.clone();
             let thread = thread::spawn(move || {
@@ -141,57 +178,29 @@ fn check(config: &str) -> Value {
             }
         })
         .collect();
-    json!({ "checks": reports, "intervalSeconds": config.interval })
+    json!({ "checks": reports })
 }
 
-/// Returns none when the config is not valid.
-fn parse_config(text: &str) -> Option<Config> {
-    let config: Value = serde_json::from_str(text).ok()?;
-    let seconds = |key: &str, default: u64, minimum: u64| match &config[key] {
-        Value::Null => Some(default),
-        value => match number(value)?.round() {
-            0.0 => Some(default),
-            seconds => Some((seconds as u64).max(minimum)),
-        },
-    };
-    Some(Config {
-        interval: seconds("intervalSeconds", 60, 10)?,
-        timeout: Duration::from_secs(seconds("timeoutSeconds", 10, 1)?),
-        checks: list(&config["checks"])
-            .into_iter()
-            .map(|check| {
-                Some(Check {
-                    name: text_of(&check["name"]),
-                    url: text_of(&check["url"]),
-                    expected: list(&check["expectedStatus"])
-                        .into_iter()
-                        .map(|status| Some(number(status)? as u16))
-                        .collect::<Option<_>>()?,
-                })
-            })
-            .collect::<Option<_>>()?,
-    })
+fn read_check(check: &Value) -> Check {
+    let expected = list(&check["expectedStatus"]).into_iter();
+    Check {
+        name: text_of(&check["name"]),
+        url: text_of(&check["url"]),
+        expected: expected.filter_map(|status| status.as_u64()?.try_into().ok()).collect(),
+    }
 }
 
 /// A single value counts as a list too, and nothing as an empty one.
 fn list(value: &Value) -> Vec<&Value> {
     match value {
         Value::Null => Vec::new(),
-        Value::Array(values) => values.iter().filter(|value| !value.is_null()).collect(),
+        Value::Array(values) => values.iter().collect(),
         value => vec![value],
     }
 }
 
-fn number(value: &Value) -> Option<f64> {
-    value.as_f64().or_else(|| value.as_str()?.trim().parse().ok())
-}
-
 fn text_of(value: &Value) -> String {
-    match value {
-        Value::Null => String::new(),
-        Value::String(text) => text.clone(),
-        value => value.to_string(),
-    }
+    value.as_str().unwrap_or_default().to_string()
 }
 
 fn run_check(check: &Check, timeout: Duration) -> Outcome {
@@ -310,8 +319,9 @@ mod tests {
     }
 
     fn check_one(url: String, expected: Value) -> Value {
-        let config = json!({ "timeoutSeconds": 1, "checks": [{ "url": url, "expectedStatus": expected }] });
-        check(&config.to_string())["checks"][0].clone()
+        let settings =
+            json!({ "timeoutSeconds": 1, "checks": [{ "url": url, "expectedStatus": expected }] });
+        check(&settings)["checks"][0].clone()
     }
 
     #[test]
@@ -323,7 +333,7 @@ mod tests {
             (ok, json!(null), true, "HTTP 200"),
             (denied, json!(null), false, "HTTP 401"),
             (denied, json!(401), true, "HTTP 401"),
-            (denied, json!(["200", 401]), true, "HTTP 401"),
+            (denied, json!([200, 401]), true, "HTTP 401"),
             (ok, json!([401, 403]), false, "HTTP 200, expected 401 or 403"),
         ] {
             let report = check_one(url(port), expected);
@@ -357,12 +367,31 @@ mod tests {
     }
 
     #[test]
-    fn reads_the_config() {
-        assert!(parse_config("{ nope").is_none());
-        let config = parse_config(DEFAULT_CONFIG).unwrap();
-        assert_eq!((config.interval, config.timeout.as_secs(), config.checks.len()), (60, 10, 0));
-        let config = parse_config(r#"{"intervalSeconds": 1, "timeoutSeconds": 0, "checks": [null, {"url": "a"}]}"#).unwrap();
-        assert_eq!((config.interval, config.timeout.as_secs(), config.checks.len()), (10, 10, 1));
+    fn changes_the_list() {
+        let mut checks = vec![
+            json!({ "name": "a", "url": "https://a", "note": "keep", "expectedStatus": 401 }),
+            json!({ "url": "https://b" }),
+        ];
+        let mut run = |action: Value| {
+            let action = serde_json::from_value(action).unwrap();
+            change(&mut checks, action).map(|()| json!(checks))
+        };
+        let check = json!({ "name": "c", "url": "https://c", "expectedStatus": null });
+        let added = run(json!({ "action": "add", "check": check })).unwrap();
+        assert_eq!(added[2], json!({ "name": "c", "url": "https://c" }));
+
+        let edit = json!({
+            "action": "edit",
+            "original": { "name": "a", "url": "https://a" },
+            "changes": { "name": "new", "url": "https://a", "expectedStatus": null },
+        });
+        let edited = run(edit.clone()).unwrap();
+        assert_eq!(edited[0], json!({ "name": "new", "url": "https://a", "note": "keep" }));
+        assert!(run(edit).is_err());
+
+        let original = json!({ "name": "", "url": "https://b" });
+        let left = run(json!({ "action": "remove", "original": original })).unwrap();
+        assert_eq!((&left[0]["name"], &left[1]["name"]), (&json!("new"), &json!("c")));
     }
 
     #[test]

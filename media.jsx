@@ -2,8 +2,12 @@ import { LogicalSize } from '@tauri-apps/api/window';
 import { createSignal, For, Index, onCleanup, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { currentWidget } from 'zebar';
-import { createPopup } from './helper.js';
-import { createMedia, createTitleSetting, formatTime, getPosition, getVolumeIcon } from './media.js';
+import { stopHelper } from './helper.js';
+import {
+  art, createTitleSetting, formatTime, getPosition, getVolumeIcon, mediaError, mediaState as state,
+  sendMedia as send, watchMedia,
+} from './media.js';
+import { createPopup } from './shared.js';
 
 const visibleRows = 3; // Of each list. The rest can be scrolled to.
 
@@ -222,11 +226,11 @@ function fitWindow(popup) {
 
 function MediaPopup() {
   let popup;
-  const { state, art, error, send, stop } = createMedia('art');
   const [isTitleShown, showTitle] = createTitleSetting();
   const [now, setNow] = createSignal(Date.now());
   const [isSlow, setIsSlow] = createSignal(false);
-  createPopup(stop);
+  createPopup(stopHelper);
+  watchMedia();
   onMount(() => fitWindow(popup));
 
   const clock = setInterval(() => setNow(Date.now()), 500);
@@ -241,7 +245,12 @@ function MediaPopup() {
       <div class="content">
         <Show
           when={state()}
-          fallback={<p class="message">{isSlow() ? 'The helper is not running. Run "pnpm build" to build it.' : 'Loading…'}</p>}
+          fallback={(
+            <p class="message">
+              {mediaError() ? 'Media and audio are not available.'
+                : isSlow() ? 'The helper is not running. Run "pnpm build" to build it.' : 'Loading…'}
+            </p>
+          )}
         >
           <section>
             <div class="heading">
@@ -270,7 +279,7 @@ function MediaPopup() {
           </section>
         </Show>
       </div>
-      <Show when={error()}><footer class="error" role="alert">{error()}</footer></Show>
+      <Show when={mediaError()}><footer class="error" role="alert">{mediaError()}</footer></Show>
     </main>
   );
 }

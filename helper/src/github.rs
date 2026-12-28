@@ -5,13 +5,22 @@ use std::time::Duration;
 use reqwest::blocking::Client;
 use reqwest::header::{HeaderMap, ACCEPT, LINK};
 use reqwest::Url;
+use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{files, net, secrets, Result};
+use crate::{config, files, net, secrets, Result};
 
 const API: &str = "https://api.github.com/notifications";
 const TOKEN: &str = "zebar-github-notifications-token.txt";
 const ACCOUNT: &str = "github";
+
+#[derive(Deserialize)]
+#[serde(tag = "action", rename_all = "camelCase")]
+pub enum Action {
+    Unread,
+    All { page: u32 },
+    Save { token: String },
+}
 
 struct Page {
     items: Vec<Value>,
@@ -19,14 +28,14 @@ struct Page {
     last: Option<u32>,
 }
 
-pub fn run(action: &str, page: Option<&str>) -> Result<Value> {
-    if action == "save" {
-        let sealed = secrets::seal(ACCOUNT, &std::env::var("ZEBAR_GITHUB_TOKEN")?)?;
-        files::write(TOKEN, &sealed)?;
+pub fn run(action: Action) -> Result<Value> {
+    let path = files::token_path(TOKEN)?;
+    if let Action::Save { token } = &action {
+        files::write(&path, &secrets::seal(ACCOUNT, token)?)?;
         return Ok(json!({ "saved": true }));
     }
 
-    let Some(sealed) = files::read(TOKEN)? else { return Ok(json!({ "error": "no-token" })) };
+    let Some(sealed) = files::read(&path)? else { return Ok(json!({ "error": "no-token" })) };
     // Anything else can't be sent in a header.
     let token = secrets::open(ACCOUNT, &sealed).ok().filter(|token| {
         !token.is_empty() && token.chars().all(|letter| letter.is_ascii_graphic())
@@ -34,9 +43,8 @@ pub fn run(action: &str, page: Option<&str>) -> Result<Value> {
     let Some(token) = token else { return Ok(json!({ "error": "bad-token" })) };
     let client = net::client(Duration::from_secs(20)).build()?;
     let result = match action {
-        "unread" => unread(&client, &token),
-        "all" => all(&client, &token, page.unwrap_or("1").parse()?),
-        _ => return Err("Unknown action.".into()),
+        Action::All { page } => all(&client, &token, page),
+        _ => unread(&client, &token),
     };
     Ok(result.unwrap_or_else(|status| {
         let code = match status {
@@ -60,8 +68,8 @@ fn unread(client: &Client, token: &str) -> std::result::Result<Value, u16> {
 }
 
 fn all(client: &Client, token: &str, number: u32) -> std::result::Result<Value, u16> {
-    // The number of items is `pageSize` in github.jsx.
-    let page = get(client, token, &format!("{API}?all=true&per_page=8&page={number}"))?;
+    let size = &config::settings()["popups"]["itemsPerPage"];
+    let page = get(client, token, &format!("{API}?all=true&per_page={size}&page={number}"))?;
     let has_more = page.next.is_some();
     // GitHub leaves out the last page number when everything fits on one page.
     let count = page.last.or((!has_more).then_some(number));

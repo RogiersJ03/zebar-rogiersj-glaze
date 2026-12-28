@@ -4,8 +4,10 @@ Official RogiersJ Zebar pack.
 
 Zebar loads the built SolidJS bar from `dist/glazewm.html`. Click its clock to
 open the calendar, the GitHub icon to see your notifications, the Azure DevOps icon to
-see your pull requests and work items, or the music icon to control media and audio. The battery indicator changes color below 20%,
-and the network icon when there is [no internet](#internet-connection).
+see your pull requests and work items, or the music icon to control media and audio. The
+battery indicator changes color below 20%, and the network icon when there is
+[no internet](#internet-connection). What the bar shows, and how often it refreshes, is in
+[one settings file](#settings).
 
 After editing the source, run `pnpm install` and `pnpm build`
 with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
@@ -23,11 +25,80 @@ git, so **run `pnpm build` once after cloning**. `pnpm build:helper` only builds
   shouldn't know, like the tokens. It does media and audio, the internet check, GitHub,
   Azure DevOps, the health checks, and opening links.
 
-`bin/bar-helper bar` and `bin/bar-helper art` keep running, for the bar and the media
-popup. Every other command prints one JSON result and stops, like
-`bin/bar-helper health check`. `zpack.json` lists the commands that each widget may run.
+### One helper
+
+One helper runs as long as the bar is open. The bars on all monitors and all popups share
+it, so everything is only fetched once, and nothing has to start when you click.
+
+- `helper.js` connects the windows. The first window starts the helper and passes the
+  messages on to the others. When that window closes, another one takes over with a new
+  helper. After a crash, it starts again by itself after 2 seconds, or later if it keeps
+  crashing.
+- The widgets send one JSON request per line, like
+  `{"id":"1","call":{"github":{"action":"unread"}}}`. The helper prints one JSON message
+  per line: a reply with the same id, or something that changed.
+- Every request has its own thread, so a slow website never holds up the volume buttons.
+- It stops when its input closes, or when it hears nothing for 150 seconds. The widgets
+  send a ping every 30 seconds. This is needed because Zebar 3.3.1 leaves the processes of
+  a closed widget running ([zebar#318](https://github.com/glzr-io/zebar/pull/318)).
+- `zpack.json` only allows the widgets to start this one program, without arguments.
+
+Every part has its own file in `helper/src`: `github.rs`, `azure_devops.rs`, `health.rs`,
+`internet.rs`, `config.rs`, `open.rs`, and one for the media and audio of each system. To
+add a part, make a file with an `Action` and a `run`, and add it to `Call` and `run` in
+`main.rs`. Then call it from a widget with `callHelper`.
 
 `cargo test --manifest-path helper/Cargo.toml` runs the tests.
+
+### Icons
+
+The icons come from a [Nerd Font](https://www.nerdfonts.com/cheat-sheet) of 1.2 MB. The
+build (`icons.js`) looks for the icon names in the source, and puts only those icons in the
+CSS, which takes a few kB. To use another icon, just write its full name in the source, like
+`nf-md-music_note`. The build stops if the font doesn't have it. Don't put a name together
+from parts, because the build can't find it then.
+
+### Why there is no SSG
+
+Static site generation (SSG) puts the HTML in the page when building, so that a browser can
+show it before the JavaScript runs. That doesn't help here: the pages are already on this
+PC, the JavaScript is done after about 0.1 second, and almost everything in the bar is only
+known while it runs, like the time, workspaces and volume. It would show an empty bar
+slightly sooner, for a more complicated build and two versions of the page that must match.
+Most of the startup time is Windows, GlazeWM, and Zebar opening its browser engine.
+
+## Settings
+
+All settings are in one file, `~/.config/zebar/custom-zebar-config.json`. On Windows, `~` is
+`%USERPROFILE%`. The helper creates it with all the defaults. "Edit JSON" in the popup of
+the health checks opens it.
+
+Changes apply within about a second, without a restart. If there is a mistake in the file,
+the bar shows a red warning icon that says what is wrong, and keeps using the last settings
+that worked. Click the icon to open the file. A setting that you leave out has its default.
+
+| Setting | Default | What it does |
+| --- | --- | --- |
+| `bar.dateFormat` | `"EEE d MMM t"` | [Format](https://moment.github.io/luxon/#/formatting?id=table-of-tokens) of the date and time |
+| `bar.highCpuPercent` | `85` | The CPU usage turns red above this |
+| `bar.show.…` | `true` | Shows or hides a part: `logo`, `tilingDirection`, `workspaces`, `systemTray`, `media`, `clock`, `github`, `azureDevops`, `health`, `memory`, `cpu`, `network` and `battery` |
+| `popups.itemsPerPage` | `8` | Items per page in the GitHub and Azure DevOps popups, at most 50 |
+| `github.intervalSeconds` | `60` | Time between two refreshes, at least 10 |
+| `azureDevops.intervalSeconds` | `120` | Time between two refreshes, at least 10 |
+| `network.intervalSeconds` | `1` | Time between two measurements of the network speed |
+| `internet.intervalSeconds` | `15` | Time between two [internet checks](#internet-connection), at least 2 |
+| `internet.offlineIntervalSeconds` | `5` | The same while there is no internet, at least 2 |
+| `health.intervalSeconds` | `60` | Time between two rounds of [health checks](#health-checks), at least 10 |
+| `health.timeoutSeconds` | `10` | How long a health check waits for an answer, at most 300 |
+| `health.checks` | `[]` | The [health checks](#health-checks) |
+
+`config.schema.json` defines all of this, for the helper, the widgets and your editor. The
+`$schema` line in the settings file lets editors like VS Code suggest and explain settings.
+Comments aren't supported.
+
+The tokens for GitHub and Azure DevOps aren't in this file. They stay encrypted in files of
+their own, so you can share or back up your settings safely.
+
 ## Platform support
 
 > [!IMPORTANT]
@@ -62,10 +133,10 @@ answered, which is usually a network that asks you to sign in.
 
 The helper checks this for the bar (`helper/src/internet.rs`), on every system. It
 requests <http://www.msftconnecttest.com/connecttest.txt>, the page that Windows itself
-uses, and <http://cp.cloudflare.com/generate_204> if that fails. It does so every
-15 seconds, or 5 seconds while there is no internet, so it can take up to about
-25 seconds to notice an outage. On Windows, it also checks again as soon as Windows
-notices a change.
+uses, and <http://cp.cloudflare.com/generate_204> if that fails. By default, it does so
+every 15 seconds, or 5 seconds while there is no internet, so it can take up to about
+25 seconds to notice an outage. You can change both in the [settings](#settings). On
+Windows, it also checks again as soon as Windows notices a change.
 
 What Windows reports isn't used as the answer: it can miss an outage behind the router,
 and can say that there is no internet for a while after connecting.
@@ -99,15 +170,9 @@ How many apps and outputs it shows at once is set at the top of `media.jsx`.
 
 ### How media and audio work
 
-The bar and the popup each start the helper (`helper/`) with Zebar's
-shell commands. It prints a JSON message per line when something changes, and reads a
-JSON command per line. `helper/src/main.rs` defines the messages and has the part that
-every system shares. Each system only adds a `Backend`: `windows.rs` or `macos.rs`.
-
-It stops when its input closes, or when it hears nothing for 150 seconds. The bar and
-the popup send a ping every 30 seconds. This is needed because Zebar 3.3.1 leaves the
-processes of a closed widget running
-([zebar#318](https://github.com/glzr-io/zebar/pull/318)).
+[The helper](#one-helper) tells the bar and the popup when something changes.
+`helper/src/main.rs` defines the messages and has the part that every system shares. Each
+system only adds a `Backend`: `windows.rs` or `macos.rs`.
 
 Windows has no documented way to choose the default output or the output of an app. The
 helper uses the same internal interfaces as the settings of Windows, like
@@ -136,8 +201,8 @@ To test:
 - [ ] Previous, play, pause, next, the position and the album art.
 - [ ] The name of the app, instead of an id like `com.spotify.client`.
 - [ ] Volume, mute and default of every output, and a monitor without volume control.
-- [ ] No `bar-helper` or `media-control` keeps running after closing the popup or
-      quitting Zebar: `pgrep -fl "bar-helper|media-control"`.
+- [ ] Only one `bar-helper` runs, also with a popup open, and no `bar-helper` or
+      `media-control` after quitting Zebar: `pgrep -fl "bar-helper|media-control"`.
 
 The volume and output of each app are possible too, but a project of their own: macOS
 has no setting for it, so the helper would have to capture the audio of each app and
@@ -148,8 +213,8 @@ device. It needs the "Screen & System Audio Recording" permission.
 
 ### Linux
 
-**Only the internet check is built, because Zebar 3.3.1 itself doesn't work well enough there.** Widgets
-aren't allowed to use providers: `listen_provider not allowed`
+**Media and audio aren't built, because Zebar 3.3.1 itself doesn't work well enough
+there.** The rest of the helper has code for Linux, but nobody has run it yet. Widgets aren't allowed to use providers: `listen_provider not allowed`
 ([zebar#311](https://github.com/glzr-io/zebar/issues/311)). The shell commands that start
 the helper have the same problem. [zebar#312](https://github.com/glzr-io/zebar/pull/312)
 fixes both. Check that it is released, or build Zebar with it. That fix doesn't list
@@ -198,14 +263,14 @@ Things to know:
   time. Use the name of the app as the id.
 - An MPRIS player and a sink input have no shared id. The popup keeps media and apps
   apart, so nothing has to be matched.
-- The helper can be tested without Zebar: run `bin/bar-helper art` in a terminal, and
-  type commands like `{"type":"outputVolume","id":"…","volume":50}`.
+- The helper can be tested without Zebar: run `bin/bar-helper` in a terminal, and type
+  requests like `{"call":{"media":{"type":"outputVolume","id":"…","volume":50}}}`.
 - GlazeWM doesn't run on Linux, and Zebar has no system tray there. The bar hides both.
   [zebar#313](https://github.com/glzr-io/zebar/pull/313) adds workspaces for Sway.
 
 ## GitHub notifications
 
-The GitHub icon shows your unread count, refreshed every minute. Click it to
+The GitHub icon shows your unread count, refreshed every minute by default. Click it to
 browse unread or all notifications, or to refresh them right away. Click a
 notification to open it on GitHub. This needs a GitHub token.
 
@@ -237,8 +302,8 @@ new one. To remove the token, delete that file and revoke the token on GitHub.
 ## Azure DevOps
 
 The Azure DevOps icon shows how many pull requests wait for your vote, plus how many
-approvals wait for you, in all your organizations. It is refreshed every 2 minutes.
-Click it to browse, and pick one organization or all of them:
+approvals wait for you, in all your organizations. It is refreshed every 2 minutes by
+default. Click it to browse, and pick one organization or all of them:
 
 - **Reviews**: pull requests that have you as a reviewer.
 - **My PRs**: pull requests that you created.
@@ -282,20 +347,24 @@ The heart icon shows how many of your web apps and services are unhealthy, and
 no badge when everything is fine. Click it to see every check, or to add, edit and
 remove them.
 
-The checks are saved in `%USERPROFILE%\.glzr\zebar-health-checks.json`. You can edit it
-by hand; "Edit JSON" in the popup opens it. Changes are picked up at the next check.
+The checks are under `health` in the [settings file](#settings). You can edit them by hand;
+"Edit JSON" in the popup opens the file. The popup only changes the checks, and leaves the
+other settings alone.
 
 ```json
 {
-  "intervalSeconds": 60,
-  "timeoutSeconds": 10,
-  "checks": [
-    { "name": "Website", "url": "https://example.com" },
-    { "name": "Private API", "url": "https://api.example.com", "expectedStatus": 401 },
-    { "name": "Postgres", "url": "tcp://localhost:5432" }
-  ]
+  "health": {
+    "intervalSeconds": 60,
+    "timeoutSeconds": 10,
+    "checks": [
+      { "name": "Website", "url": "https://example.com" },
+      { "name": "Private API", "url": "https://api.example.com", "expectedStatus": 401 },
+      { "name": "Postgres", "url": "tcp://localhost:5432" }
+    ]
+  }
 }
 ```
+
 
 - `http://` and `https://` checks pass on any 2xx status, after following redirects.
   Set `expectedStatus` to a status, or a list like `[200, 401]`, to expect something else.

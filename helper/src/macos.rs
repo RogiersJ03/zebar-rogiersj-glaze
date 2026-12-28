@@ -21,7 +21,6 @@ use crate::{art_id, from_percent, to_percent, Command, Event, Media, Output, Res
 type NowPlaying = Arc<Mutex<Value>>;
 
 pub struct Backend {
-    with_art: bool,
     media_control: Option<PathBuf>,
     stream: Option<Child>,
     now_playing: NowPlaying,
@@ -40,18 +39,17 @@ impl Drop for Backend {
 }
 
 impl Backend {
-    pub fn new(events: Sender<Event>, with_art: bool) -> Result<Self> {
+    pub fn new(events: Sender<Event>) -> Result<Self> {
         let now_playing = NowPlaying::default();
         let media_control = find_media_control();
         let stream = match &media_control {
-            Some(program) => Some(watch_media(program, with_art, events, now_playing.clone())?),
+            Some(program) => Some(watch_media(program, events, now_playing.clone())?),
             None => {
                 eprintln!("Install media-control to see what is playing.");
                 None
             }
         };
         Ok(Self {
-            with_art,
             media_control,
             stream,
             now_playing,
@@ -71,7 +69,6 @@ impl Backend {
 
     pub fn run(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::Ping => Ok(()),
             Command::Toggle { id } => self.control(&id, &["toggle-play-pause"]),
             Command::Next { id } => self.control(&id, &["next-track"]),
             Command::Previous { id } => self.control(&id, &["previous-track"]),
@@ -114,6 +111,7 @@ impl Backend {
         let micros = |key: &str| playing[key].as_f64().unwrap_or(0.0);
         let id = text("bundleIdentifier");
         if id.is_empty() {
+            self.last_art = None;
             return Vec::new();
         }
         let is_enabled = |command: u64| match playing["supportedCommands"].as_array() {
@@ -145,20 +143,20 @@ impl Backend {
     }
 
     fn art(&mut self, playing: &Value) -> Option<String> {
-        if !self.with_art {
-            return None;
-        }
-        let data = playing["artworkData"].as_str()?;
+        let data = playing["artworkData"].as_str().unwrap_or_default();
         let content_type = playing["artworkMimeType"].as_str().unwrap_or("image/jpeg");
-        if !content_type.starts_with("image/") || BASE64_STANDARD.decode(data).is_err() {
-            return None;
+        let is_image = !data.is_empty()
+            && content_type.starts_with("image/")
+            && BASE64_STANDARD.decode(data).is_ok();
+        let id = is_image.then(|| art_id(data.as_bytes()));
+        // The widgets forget art that is no longer used, so send it again after that.
+        if self.last_art != id {
+            if let Some(id) = &id {
+                self.new_art.push((id.clone(), format!("data:{content_type};base64,{data}")));
+            }
+            self.last_art = id.clone();
         }
-        let id = art_id(data.as_bytes());
-        if self.last_art.as_ref() != Some(&id) {
-            self.new_art.push((id.clone(), format!("data:{content_type};base64,{data}")));
-            self.last_art = Some(id.clone());
-        }
-        Some(id)
+        id
     }
 
     fn app_name(&mut self, bundle: &str) -> String {
@@ -191,15 +189,11 @@ fn find_media_control() -> Option<PathBuf> {
 
 fn watch_media(
     program: &PathBuf,
-    with_art: bool,
     events: Sender<Event>,
     now_playing: NowPlaying,
 ) -> Result<Child> {
     let mut command = Process::new(program);
     command.args(["stream", "--no-diff", "--micros", "--debounce=50"]);
-    if !with_art {
-        command.arg("--no-artwork");
-    }
     let mut child = command.stdin(Stdio::null()).stdout(Stdio::piped()).spawn()?;
     let stdout = child.stdout.take().ok_or("media-control has no output.")?;
     thread::spawn(move || {

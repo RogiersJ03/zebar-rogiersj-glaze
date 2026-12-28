@@ -1,9 +1,9 @@
-import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { createUnread, errorMessages, fetchAllPage, getWebUrl, saveToken } from './github.js';
-import { createPopup, openLink } from './helper.js';
-
-const pageSize = 8; // Also set as `per_page` for "All" in helper/src/github.rs.
+import { openLink, stopHelper } from './helper.js';
+import { createSetting } from './settings.js';
+import { createPopup } from './shared.js';
 
 const newTokenUrl = 'https://github.com/settings/tokens/new?scopes=notifications&description=zebar-github-notifications-only';
 
@@ -78,10 +78,11 @@ function Notifications() {
   const [unreadLoading, setUnreadLoading] = createSignal(false);
   const [allLoading, setAllLoading] = createSignal(false);
   const [openError, setOpenError] = createSignal(false);
-  const closePopup = createPopup();
+  const closePopup = createPopup(stopHelper);
+  const pageSize = createSetting(({ popups }) => popups.itemsPerPage);
 
   const loading = () => tab() === 'all' ? allLoading() : unreadLoading();
-  const unreadPageCount = createMemo(() => Math.max(1, Math.ceil((unread().items?.length ?? 0) / pageSize)));
+  const unreadPageCount = createMemo(() => Math.max(1, Math.ceil((unread().items?.length ?? 0) / pageSize())));
   // The list can shrink while the popup is open.
   const currentUnreadPage = () => Math.min(unreadPage(), unreadPageCount());
 
@@ -98,7 +99,7 @@ function Notifications() {
     }
     const page = currentUnreadPage();
     return {
-      items: unread().items?.slice((page - 1) * pageSize, page * pageSize),
+      items: unread().items?.slice((page - 1) * pageSize(), page * pageSize()),
       error: unread().error,
       page,
       label: `Page ${page} of ${unreadPageCount()}`,
@@ -170,6 +171,11 @@ function Notifications() {
       console.error('Could not open the browser.', error);
     }
   }
+
+  createEffect(on(pageSize, () => {
+    if (tab() === 'all') void refreshAll();
+    else setAllPages({});
+  }, { defer: true }));
 
   onMount(() => {
     // The bar already fetched the list, unless something went wrong.

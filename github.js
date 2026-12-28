@@ -1,6 +1,5 @@
-import { createShared, runHelper } from './helper.js';
-
-export const refreshInterval = 60_000;
+import { callHelper } from './helper.js';
+import { createShared } from './shared.js';
 
 export const errorMessages = {
   'no-token': 'Add a GitHub token to see your notifications.',
@@ -9,27 +8,26 @@ export const errorMessages = {
   unavailable: 'Could not reach GitHub.',
 };
 
-async function runGithub(...args) {
+async function callGithub(github) {
   try {
-    return await runHelper(['github', ...args]);
+    return await callHelper({ github });
   } catch (error) {
-    console.error('Could not run the GitHub helper.', error);
+    console.error('Could not load the GitHub notifications.', error);
     return { error: 'unavailable' };
   }
 }
 
 export function fetchAllPage(page) {
-  return runGithub('all', String(page));
+  return callGithub({ action: 'all', page });
 }
 
-export async function saveToken(token) {
-  const { saved } = await runHelper(['github', 'save'], { ZEBAR_GITHUB_TOKEN: token });
-  if (!saved) throw new Error('The GitHub helper did not save the token.');
+export function saveToken(token) {
+  return callHelper({ github: { action: 'save', token } });
 }
 
 export function createUnread() {
   return createShared('github-unread', async previous => {
-    const { items, error } = await runGithub('unread');
+    const { items, error } = await callGithub({ action: 'unread' });
     // Threads can move between pages while they are being fetched.
     if (items) return { items: [...new Map(items.map(item => [item.id, item])).values()] };
     // Keep showing the last known list while GitHub is unreachable.

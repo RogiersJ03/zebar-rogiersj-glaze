@@ -1,7 +1,5 @@
-import { createShared, runHelper } from './helper.js';
-
-// Longer than for GitHub, because every project needs its own requests.
-export const devopsInterval = 120_000;
+import { callHelper } from './helper.js';
+import { createShared } from './shared.js';
 
 export const devopsErrors = {
   'bad-token': 'The token was rejected. It may have expired.',
@@ -10,36 +8,33 @@ export const devopsErrors = {
   unavailable: 'Could not reach Azure DevOps.',
 };
 
-// Without an organization, the helper uses all of them.
-async function runDevops(args, organization = '', token) {
+async function callDevops(azureDevops) {
   try {
-    return await runHelper(['azure-devops', ...args], {
-      ZEBAR_DEVOPS_ORGANIZATION: organization,
-      ...(token && { ZEBAR_DEVOPS_TOKEN: token }),
-    });
+    return await callHelper({ azureDevops });
   } catch (error) {
-    console.error('Could not run the Azure DevOps helper.', error);
+    console.error('Could not reach Azure DevOps.', error);
     return { error: 'unavailable' };
   }
 }
 
+// With an empty organization, the helper uses all of them.
 export function fetchPage({ tab, filter, page, organization }) {
-  return runDevops(['list', tab, filter, String(page)], organization);
+  return callDevops({ action: 'list', tab, filter, page, organization });
 }
 
 // Both return an error code, or undefined when it worked.
-export async function saveOrganization(name, token) {
-  return (await runDevops(['save'], name, token)).error;
+export async function saveOrganization(organization, token) {
+  return (await callDevops({ action: 'save', organization, token })).error;
 }
 
-export async function removeOrganization(name) {
-  return (await runDevops(['remove'], name)).error;
+export async function removeOrganization(organization) {
+  return (await callDevops({ action: 'remove', organization })).error;
 }
 
 // The organizations, with how many reviews and approvals are waiting in each.
 export function createDevops() {
   return createShared('azure-devops', async previous => {
-    const { organizations, error } = await runDevops(['badge']);
+    const { organizations, error } = await callDevops({ action: 'badge' });
     if (!organizations) return { organizations: previous.organizations, error };
     return {
       organizations: organizations.map(organization => {
@@ -66,7 +61,7 @@ export function parseOrganization(input) {
   return /^[a-z0-9][a-z0-9-]*$/i.test(name) ? name : null;
 }
 
-// `encodeURIComponent` leaves some characters that zpack.json doesn't allow.
+// `encodeURIComponent` leaves some characters that can mean something in an address.
 function encode(text) {
   return encodeURIComponent(text).replace(/[!'()*]/g, character => `%${character.charCodeAt(0).toString(16).toUpperCase()}`);
 }

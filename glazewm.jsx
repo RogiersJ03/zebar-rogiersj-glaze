@@ -1,11 +1,13 @@
 import { currentMonitor } from '@tauri-apps/api/window';
-import { createEffect, createMemo, createSignal, Index, onCleanup } from 'solid-js';
+import { createEffect, createMemo, createSignal, Index, onCleanup, untrack } from 'solid-js';
 import { render } from 'solid-js/web';
-import { createProviderGroup, startWidget, startWidgetPreset } from 'zebar';
-import { countWaiting, createDevops, devopsErrors, devopsInterval } from './azure-devops.js';
-import { createUnread, errorMessages, refreshInterval } from './github.js';
+import { createProvider, startWidget, startWidgetPreset } from 'zebar';
+import { countWaiting, createDevops, devopsErrors } from './azure-devops.js';
+import { createUnread, errorMessages } from './github.js';
 import { createHealth, healthErrors } from './health.js';
-import { createMedia, createTitleSetting, getMainMedia } from './media.js';
+import { internet } from './internet.js';
+import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
+import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from './zpack.json';
 
 const lowBatteryThreshold = 20;
@@ -50,15 +52,38 @@ function createOpener(name) {
   return [open, failed];
 }
 
-const providers = createProviderGroup({
-  network: { type: 'network', refreshInterval: 1000 },
-  glazewm: { type: 'glazewm' },
-  cpu: { type: 'cpu' },
-  date: { type: 'date', formatting: 'EEE d MMM t' },
-  battery: { type: 'battery' },
-  memory: { type: 'memory' },
-  systray: { type: 'systray' },
-});
+// The output of a provider of Zebar. `select` gets the settings and returns the config of
+// the provider, or anything falsy to stop it.
+function createOutput(select) {
+  const config = createSetting(settings => select(settings) || null);
+  const [output, setOutput] = createSignal(null);
+  createEffect(() => {
+    if (!config()) return;
+    const provider = createProvider(config());
+    setOutput(provider.output);
+    provider.onOutput(value => setOutput(value));
+    provider.onError(() => setOutput(null));
+    onCleanup(() => {
+      setOutput(null);
+      void provider.stop();
+    });
+  });
+  return output;
+}
+
+// Refreshes now, and then as often as the settings say, as long as the part is shown.
+function refreshEvery(select, refresh) {
+  const seconds = createSetting(settings => select(settings) || null);
+  createEffect(() => {
+    if (!seconds()) return;
+    const interval = seconds() * 1000;
+    // Slightly under the interval, so that a timer firing early still refreshes.
+    const refreshIfStale = () => void untrack(() => refresh(interval - Math.min(5000, interval / 2)));
+    refreshIfStale();
+    const timer = setInterval(refreshIfStale, interval);
+    onCleanup(() => clearInterval(timer));
+  });
+}
 
 function formatNetworkRate(bytesPerSecond) {
   if (!Number.isFinite(bytesPerSecond)) return '—';
@@ -140,7 +165,8 @@ function getBatteryDetails(percent, battery) {
 }
 
 function App() {
-  const [output, setOutput] = createSignal(providers.outputMap);
+  const show = createSetting(({ bar }) => bar.show);
+  const highCpuPercent = createSetting(({ bar }) => bar.highCpuPercent);
   const [webBatteryPercent, setWebBatteryPercent] = createSignal(null);
   const [isTrayOpen, setIsTrayOpen] = createSignal(false);
   const [openCalendar, calendarError] = createOpener('calendar');
@@ -148,41 +174,30 @@ function App() {
   const [openDevops, devopsOpenError] = createOpener('azure-devops');
   const [openHealth, healthOpenError] = createOpener('health');
   const [openMedia, mediaOpenError] = createOpener('media');
-  const glazewm = createMemo(() => output().glazewm);
-  const systray = createMemo(() => output().systray);
-  const memory = createMemo(() => output().memory);
-  const cpu = createMemo(() => output().cpu);
-  const network = createMemo(() => output().network);
-  const battery = createMemo(() => output().battery);
-  const date = createMemo(() => output().date ?? providers.raw.date.output);
+  const [editFailed, setEditFailed] = createSignal(false);
+  const glazewm = createOutput(() => ({ type: 'glazewm' }));
+  const systray = createOutput(({ bar }) => bar.show.systemTray && { type: 'systray' });
+  const memory = createOutput(({ bar }) => bar.show.memory && { type: 'memory' });
+  const cpu = createOutput(({ bar }) => bar.show.cpu && { type: 'cpu' });
+  const battery = createOutput(({ bar }) => bar.show.battery && { type: 'battery' });
+  const date = createOutput(({ bar }) => bar.show.clock && { type: 'date', formatting: bar.dateFormat });
+  const network = createOutput(({ bar, network }) => (
+    bar.show.network && { type: 'network', refreshInterval: network.intervalSeconds * 1000 }
+  ));
   const hasZebarBattery = createMemo(() => Number.isFinite(battery()?.chargePercent));
   const batteryPercent = () => hasZebarBattery() ? battery().chargePercent : webBatteryPercent();
   const [unread, refreshUnread] = createUnread();
   const [devops, refreshDevops] = createDevops();
-  const [health, refreshHealth] = createHealth();
-  const { state: mediaState, internet, send: sendMedia } = createMedia('bar');
+  const [health, , refreshHealthIfDue] = createHealth();
   const [isTitleShown] = createTitleSetting();
   const media = createMemo(() => getMainMedia(mediaState()));
   const unhealthy = createMemo(() => (health().checks ?? []).filter(check => !check.healthy && !check.unknown));
   const unknown = createMemo(() => (health().checks ?? []).filter(check => check.unknown));
 
-  // Slightly under the interval, so that a timer firing early still refreshes.
-  const refreshIfStale = () => void refreshUnread(refreshInterval - 5000);
-  refreshIfStale();
-  const refreshTimer = setInterval(refreshIfStale, refreshInterval);
-  onCleanup(() => clearInterval(refreshTimer));
-
-  const refreshDevopsIfStale = () => void refreshDevops(devopsInterval - 5000);
-  refreshDevopsIfStale();
-  const devopsTimer = setInterval(refreshDevopsIfStale, devopsInterval);
-  onCleanup(() => clearInterval(devopsTimer));
-
-  // The interval comes from the config file, so look often whether it has passed.
-  // While offline, check every time so that the results are back soon after reconnecting.
-  const checkIfDue = () => void refreshHealth(unknown().length ? 4000 : (health().intervalSeconds ?? 60) * 1000);
-  checkIfDue();
-  const healthTimer = setInterval(checkIfDue, 5000);
-  onCleanup(() => clearInterval(healthTimer));
+  refreshEvery(({ bar, github }) => bar.show.github && github.intervalSeconds, refreshUnread);
+  refreshEvery(({ bar, azureDevops }) => bar.show.azureDevops && azureDevops.intervalSeconds, refreshDevops);
+  // It can be due sooner than the interval, so look often. Changed settings are always due.
+  refreshEvery(({ bar, health }) => bar.show.health && health && 5, refreshHealthIfDue);
 
   function getGithubDetails() {
     if (githubError()) return 'Could not open GitHub notifications';
@@ -246,11 +261,23 @@ function App() {
   }
   onCleanup(() => clearTimeout(wheelTimer));
 
-  providers.onOutput(setOutput);
-  onCleanup(() => void providers.stopAll());
+  async function openSettings() {
+    setEditFailed(false);
+    try {
+      await editSettings();
+    } catch (error) {
+      setEditFailed(true);
+      console.error('Could not open the settings.', error);
+    }
+  }
+
+  function getSettingsDetails() {
+    if (editFailed()) return 'Could not open the settings';
+    return `The settings have a mistake, so the last ones that worked are used. Click to fix it.\n\n${settingsError()}`;
+  }
 
   createEffect(() => {
-    if (hasZebarBattery() || typeof navigator.getBattery !== 'function') return;
+    if (!show().battery || hasZebarBattery() || typeof navigator.getBattery !== 'function') return;
 
     let active = true;
     let battery;
@@ -297,18 +324,18 @@ function App() {
 
   // Get icon to show for how much of the battery is charged.
   function getBatteryIcon(chargePercent) {
-    if (chargePercent > 90) return 'nf-fa-battery_4';
-    if (chargePercent > 70) return 'nf-fa-battery_3';
-    if (chargePercent > 40) return 'nf-fa-battery_2';
-    if (chargePercent > 20) return 'nf-fa-battery_1';
-    return 'nf-fa-battery_0';
+    if (chargePercent > 90) return 'nf-fa-battery_full';
+    if (chargePercent > 70) return 'nf-fa-battery_three_quarters';
+    if (chargePercent > 40) return 'nf-fa-battery_half';
+    if (chargePercent > 20) return 'nf-fa-battery_quarter';
+    return 'nf-fa-battery_empty';
   }
 
   return (
     <div class="app">
       <div class="left">
-        <i class="logo nf nf-fa-windows" aria-hidden="true"></i>
-        {glazewm() && (
+        {show().logo && <i class="logo nf nf-fa-windows" aria-hidden="true"></i>}
+        {show().tilingDirection && glazewm() && (
           <button
             type="button"
             class={`tiling-direction nf ${
@@ -323,7 +350,7 @@ function App() {
             }
           ></button>
         )}
-        {glazewm() && (
+        {show().workspaces && glazewm() && (
           <div class="workspaces">
             <Index each={glazewm().currentWorkspaces}>{workspace => (
               <button
@@ -376,81 +403,103 @@ function App() {
       </div>
 
       <div class="center">
-        <div class="media" onWheel={changeVolume}>
-          <button
-            type="button"
-            class="widget"
-            title={getMediaDetails()}
-            aria-label={getMediaDetails()}
-            onClick={openMedia}
-          >
-            <i class="nf nf-md-music_note" aria-hidden="true"></i>
-            {isTitleShown() && media()?.title && <span class="media-title">{media().title}</span>}
-          </button>
-          {media()?.canToggle && (
+        {show().media && (
+          <div class="media" onWheel={changeVolume}>
             <button
               type="button"
               class="widget"
-              title={media().playing ? 'Pause' : 'Play'}
-              aria-label={media().playing ? 'Pause' : 'Play'}
-              onClick={() => sendMedia({ type: 'toggle', id: media().id })}
+              title={getMediaDetails()}
+              aria-label={getMediaDetails()}
+              onClick={openMedia}
             >
-              <i class={`nf ${media().playing ? 'nf-md-pause' : 'nf-md-play'}`} aria-hidden="true"></i>
+              <i class="nf nf-md-music_note" aria-hidden="true"></i>
+              {isTitleShown() && media()?.title && <span class="media-title">{media().title}</span>}
             </button>
-          )}
-        </div>
+            {media()?.canToggle && (
+              <button
+                type="button"
+                class="widget"
+                title={media().playing ? 'Pause' : 'Play'}
+                aria-label={media().playing ? 'Pause' : 'Play'}
+                onClick={() => sendMedia({ type: 'toggle', id: media().id })}
+              >
+                <i class={`nf ${media().playing ? 'nf-md-pause' : 'nf-md-play'}`} aria-hidden="true"></i>
+              </button>
+            )}
+          </div>
+        )}
 
-        <button
-          type="button"
-          class="clock"
-          title={calendarError() ? 'Could not open calendar' : 'Open calendar'}
-          onClick={openCalendar}
-        >
-          {date()?.formatted}
-        </button>
+        {show().clock && (
+          <button
+            type="button"
+            class="clock"
+            title={calendarError() ? 'Could not open calendar' : 'Open calendar'}
+            onClick={openCalendar}
+          >
+            {date()?.formatted}
+          </button>
+        )}
 
         <div class="widgets">
-          <button
-            type="button"
-            class="widget"
-            title={getGithubDetails()}
-            aria-label={getGithubDetails()}
-            onClick={openGithub}
-          >
-            <i class="nf nf-fa-github" aria-hidden="true"></i>
-            {unread().items?.length > 0 && (
-              <span class="badge">{unread().items.length > 99 ? '99+' : unread().items.length}</span>
-            )}
-            {unread().error && <span class="warning">!</span>}
-          </button>
+          {show().github && (
+            <button
+              type="button"
+              class="widget"
+              title={getGithubDetails()}
+              aria-label={getGithubDetails()}
+              onClick={openGithub}
+            >
+              <i class="nf nf-fa-github" aria-hidden="true"></i>
+              {unread().items?.length > 0 && (
+                <span class="badge">{unread().items.length > 99 ? '99+' : unread().items.length}</span>
+              )}
+              {unread().error && <span class="warning">!</span>}
+            </button>
+          )}
 
-          <button
-            type="button"
-            class="widget"
-            title={getDevopsDetails()}
-            aria-label={getDevopsDetails()}
-            onClick={openDevops}
-          >
-            <i class="nf nf-md-microsoft_azure_devops" aria-hidden="true"></i>
-            {waiting() > 0 && <span class="badge">{waiting() > 99 ? '99+' : waiting()}</span>}
-            {(devops().error || devopsFailures().length > 0) && <span class="warning">!</span>}
-          </button>
+          {show().azureDevops && (
+            <button
+              type="button"
+              class="widget"
+              title={getDevopsDetails()}
+              aria-label={getDevopsDetails()}
+              onClick={openDevops}
+            >
+              <i class="nf nf-md-microsoft_azure_devops" aria-hidden="true"></i>
+              {waiting() > 0 && <span class="badge">{waiting() > 99 ? '99+' : waiting()}</span>}
+              {(devops().error || devopsFailures().length > 0) && <span class="warning">!</span>}
+            </button>
+          )}
 
-          <button
-            type="button"
-            class="widget"
-            title={getHealthDetails()}
-            aria-label={getHealthDetails()}
-            onClick={openHealth}
-          >
-            <i class="nf nf-md-heart_pulse" classList={{ dimmed: unknown().length > 0 && !unhealthy().length }} aria-hidden="true"></i>
-            {unhealthy().length > 0 && <span class="badge danger">{unhealthy().length}</span>}
-            {health().error && <span class="warning">!</span>}
-          </button>
+          {show().health && (
+            <button
+              type="button"
+              class="widget"
+              title={getHealthDetails()}
+              aria-label={getHealthDetails()}
+              onClick={openHealth}
+            >
+              <i class="nf nf-md-heart_pulse" classList={{ dimmed: unknown().length > 0 && !unhealthy().length }} aria-hidden="true"></i>
+              {unhealthy().length > 0 && <span class="badge danger">{unhealthy().length}</span>}
+              {health().error && <span class="warning">!</span>}
+            </button>
+          )}
         </div>
       </div>
 
       <div class="right">
+        {settingsError() && (
+          <button
+            type="button"
+            class="settings-error"
+            title={getSettingsDetails()}
+            aria-label={getSettingsDetails()}
+            onClick={openSettings}
+          >
+            <i class="nf nf-md-alert_circle" aria-hidden="true"></i>
+          </button>
+        )}
+
         {glazewm() && (
           <>
             {glazewm().isPaused && (
@@ -491,7 +540,7 @@ function App() {
 
             {/* Change the text color if the CPU usage is high. */}
             <span
-              class={cpu().usage > 85 ? 'stat-value high-usage' : 'stat-value'}
+              class={cpu().usage > highCpuPercent() ? 'stat-value high-usage' : 'stat-value'}
             >
               {Math.round(cpu().usage)}%
             </span>
@@ -518,7 +567,7 @@ function App() {
           </div>
         )}
 
-        {Number.isFinite(batteryPercent()) && (
+        {show().battery && Number.isFinite(batteryPercent()) && (
           <div
             class="battery stat"
             classList={{ 'low-battery': batteryPercent() < lowBatteryThreshold }}

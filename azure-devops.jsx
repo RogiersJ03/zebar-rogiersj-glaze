@@ -4,9 +4,10 @@ import {
   countWaiting, createDevops, devopsErrors, fetchPage, getItemUrl, getOrganizationUrl, getTokenUrl,
   parseOrganization, removeOrganization, saveOrganization,
 } from './azure-devops.js';
-import { createPopup, openLink } from './helper.js';
+import { openLink, stopHelper } from './helper.js';
+import { createSetting } from './settings.js';
+import { createPopup } from './shared.js';
 
-// The number of items on a page is `PAGE_SIZE` in helper/src/azure_devops.rs.
 const tabs = [
   { id: 'reviews', label: 'Reviews', empty: 'No pull requests to review.' },
   { id: 'mine', label: 'My PRs', empty: 'You have no pull requests.' },
@@ -192,7 +193,8 @@ function AzureDevops() {
   const [results, setResults] = createSignal({});
   const [refreshing, setRefreshing] = createSignal(false);
   const [openError, setOpenError] = createSignal(false);
-  const closePopup = createPopup();
+  const closePopup = createPopup(stopHelper);
+  const pageSize = createSetting(({ popups }) => popups.itemsPerPage);
   const pending = new Set();
   let generation = 0;
 
@@ -233,6 +235,11 @@ function AzureDevops() {
 
   // Every other choice starts at the first page again.
   createEffect(on([organization, tab, filter], () => setPage(1), { defer: true }));
+
+  createEffect(on(pageSize, () => {
+    setPage(1);
+    clearResults();
+  }, { defer: true }));
 
   async function refresh() {
     if (refreshing()) return;

@@ -1,119 +1,45 @@
-import { invoke } from '@tauri-apps/api/core';
-import { listen } from '@tauri-apps/api/event';
-import { createSignal, onCleanup } from 'solid-js';
-import { getHelperCommand, packPath } from './helper.js';
+import { createEffect, createSignal, onCleanup } from 'solid-js';
+import { isConnected, notifyHelper, onHelperMessage } from './helper.js';
 
-const pingInterval = 30_000;
+const [mediaState, setMediaState] = createSignal(null);
+// The album art as an address by id, of what is in the state now.
+const [art, setArt] = createSignal({});
+const [mediaError, setMediaError] = createSignal('');
+export { art, mediaError, mediaState };
 
-// Runs the helper as long as this widget is open. `mode` is `bar`, or `art` to get
-// the album art too. Returns the state, the album art by id, the last error, functions
-// to send a command and to stop the helper, and for `bar` whether there is internet:
-// `online`, `intercepted`, `offline`, or null when that isn't known.
-export function createMedia(mode) {
-  const [state, setState] = createSignal(null);
-  const [art, setArt] = createSignal({});
-  const [error, setError] = createSignal('');
-  const [internet, setInternet] = createSignal(null);
-  const early = [];
-  let pid = null;
-  let stopped = false;
-  let retryDelay = 2000;
-  let retryTimer;
-  let errorTimer;
-
-  function handleMessage(message) {
-    if (message.type === 'state') {
-      retryDelay = 2000;
-      setState(message);
-    } else if (message.type === 'art') {
-      setArt(previous => ({ ...previous, [message.id]: message.url }));
-    } else if (message.type === 'internet') {
-      setInternet(message.status);
-    } else if (message.type === 'error') {
-      setError(message.message);
-      clearTimeout(errorTimer);
-      errorTimer = setTimeout(() => setError(''), 5000);
-    }
-  }
-
-  function handleEvent({ type, data }) {
-    if (type === 'stdout') {
-      try {
-        handleMessage(JSON.parse(data));
-      } catch (error) {
-        console.error('Could not read a message of the helper.', error);
-      }
-    } else if (type === 'stderr') {
-      console.error('Helper:', data);
-    } else if (type === 'terminated') {
-      pid = null;
-      setState(null);
-      setInternet(null);
-      retry();
-    }
-  }
-
-  function retry() {
-    if (stopped) return;
-    clearTimeout(retryTimer);
-    retryTimer = setTimeout(start, retryDelay);
-    retryDelay = Math.min(retryDelay * 2, 60_000);
-  }
-
-  async function start() {
-    early.length = 0;
-    try {
-      const started = await invoke('shell_spawn', { ...getHelperCommand([mode]), options: { cwd: packPath() } });
-      if (stopped) {
-        await invoke('shell_kill', { pid: started });
-        return;
-      }
-      pid = started;
-      // The helper can print something before its process id is known.
-      for (const payload of early.splice(0)) {
-        if (payload.pid === pid) handleEvent(payload.event);
-      }
-    } catch (error) {
-      console.error('Could not start the helper.', error);
-      retry();
-    }
-  }
-
-  // Zebar 3.3.1 expects `pid` here, but its own `shellSpawn` sends another name.
-  function send(command) {
-    if (pid === null) return;
-    invoke('shell_write', { pid, buffer: `${JSON.stringify(command)}\n` })
-      .catch(error => console.error('Could not reach the helper.', error));
-  }
-
-  // Zebar keeps the helper running when a widget closes.
-  function stop() {
-    if (stopped) return;
-    stopped = true;
-    clearTimeout(retryTimer);
+let errorTimer;
+onHelperMessage(message => {
+  if (message.type === 'state') {
+    if (!mediaState()) setMediaError('');
+    setMediaState(message);
+    const used = new Set(message.media.map(item => item.art));
+    setArt(all => Object.fromEntries(Object.entries(all).filter(([id]) => used.has(id))));
+  } else if (message.type === 'art') {
+    setArt(all => ({ ...all, [message.id]: message.url }));
+  } else if (message.type === 'error') {
+    setMediaError(message.message);
     clearTimeout(errorTimer);
-    clearInterval(pingTimer);
-    void listening.then(unlisten => unlisten?.());
-    if (pid !== null) void invoke('shell_kill', { pid }).catch(() => {});
+    // Without a state, the error is all there is to show.
+    if (mediaState()) errorTimer = setTimeout(() => setMediaError(''), 5000);
+  } else if (message.type === 'stopped') {
+    setMediaState(null);
+    setMediaError('');
   }
+});
 
-  const listening = listen('shell-emit', ({ payload }) => {
-    if (pid === null) early.push(payload);
-    else if (payload.pid === pid) handleEvent(payload.event);
-  }).catch(error => console.error('Could not listen to the helper.', error));
-  void listening.then(() => {
-    if (!stopped) void start();
+// Control media or audio, see `Command` in helper/src/main.rs.
+export function sendMedia(command) {
+  notifyHelper({ media: command });
+}
+
+// Lets the helper look for changes more often, as long as this widget is open.
+export function watchMedia() {
+  createEffect(() => {
+    if (!isConnected()) return;
+    notifyHelper('watchMedia');
+    const timer = setInterval(() => notifyHelper('watchMedia'), 5000);
+    onCleanup(() => clearInterval(timer));
   });
-
-  // The helper stops by itself when it no longer hears from this widget.
-  const pingTimer = setInterval(() => send({ type: 'ping' }), pingInterval);
-  window.addEventListener('pagehide', stop);
-  onCleanup(() => {
-    window.removeEventListener('pagehide', stop);
-    stop();
-  });
-
-  return { state, art, error, internet, send, stop };
 }
 
 // Whether the bar shows the title of the media. The popup changes it, and the bars on

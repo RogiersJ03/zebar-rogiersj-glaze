@@ -4,16 +4,13 @@
 
 use std::io::{self, Read, Write};
 use std::net::{SocketAddr, TcpStream};
-use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::{net, Event};
+use crate::{config, net, print, Message};
 
-const INTERVAL: Duration = Duration::from_secs(15);
-const OFFLINE_INTERVAL: Duration = Duration::from_secs(5);
 const TIMEOUT: Duration = Duration::from_secs(5);
 
 /// A page with a known answer.
@@ -52,21 +49,20 @@ pub fn now() -> Internet {
     check(&PAGES, TIMEOUT)
 }
 
-/// Reports the first result and every change, until the receiver is gone.
-pub fn watch(events: Sender<Event>) {
+/// Reports the first result and every change.
+pub fn watch() {
     let mut last = None;
     loop {
         let hint = connectivity_hint();
         let internet = now();
         if last != Some(internet) {
-            if events.send(Event::Internet(internet)).is_err() {
-                return;
-            }
+            let _ = print(&Message::Internet { status: internet });
             last = Some(internet);
         }
-        let interval = if internet == Internet::Online { INTERVAL } else { OFFLINE_INTERVAL };
+        let is_online = internet == Internet::Online;
+        let key = if is_online { "intervalSeconds" } else { "offlineIntervalSeconds" };
         let checked = Instant::now();
-        while checked.elapsed() < interval && connectivity_hint() == hint {
+        while checked.elapsed() < config::seconds("internet", key) && connectivity_hint() == hint {
             thread::sleep(Duration::from_secs(1));
         }
     }
