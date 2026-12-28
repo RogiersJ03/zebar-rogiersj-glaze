@@ -1,16 +1,16 @@
-// Builds the media helper for this system and puts it in `bin`. The bar works
-// without it, so a missing Rust doesn't fail the build.
+// Builds the helper for this system and puts it in `bin`. The bar opens without it, but
+// can do much less, so a missing Rust doesn't fail the build.
 import { spawnSync } from 'node:child_process';
 import { copyFileSync, mkdirSync, readdirSync, renameSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 const helper = import.meta.dirname;
 const bin = join(helper, '..', 'bin');
-const name = process.platform === 'win32' ? 'media-helper.exe' : 'media-helper';
+const name = process.platform === 'win32' ? 'bar-helper.exe' : 'bar-helper';
 
 function build() {
   if (!['win32', 'darwin', 'linux'].includes(process.platform)) {
-    console.warn('\nSkipped the media helper: it does not support this system.');
+    console.warn('\nSkipped the helper: it does not support this system.');
     return;
   }
 
@@ -21,7 +21,7 @@ function build() {
     { stdio: 'inherit' },
   );
   if (error?.code === 'ENOENT') {
-    console.warn('\nSkipped the media helper: install Rust from https://rustup.rs to build it.');
+    console.warn('\nSkipped the helper: install Rust from https://rustup.rs to build it.');
     return;
   }
   if (error) throw error;

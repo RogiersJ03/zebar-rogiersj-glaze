@@ -1,4 +1,4 @@
-import { createShared, runScript } from './helper.js';
+import { createShared, runHelper } from './helper.js';
 
 export const refreshInterval = 60_000;
 
@@ -11,7 +11,7 @@ export const errorMessages = {
 
 async function runGithub(...args) {
   try {
-    return await runScript('github.ps1', args);
+    return await runHelper(['github', ...args]);
   } catch (error) {
     console.error('Could not run the GitHub helper.', error);
     return { error: 'unavailable' };
@@ -23,7 +23,7 @@ export function fetchAllPage(page) {
 }
 
 export async function saveToken(token) {
-  const { saved } = await runScript('github.ps1', ['save'], { ZEBAR_GITHUB_TOKEN: token });
+  const { saved } = await runHelper(['github', 'save'], { ZEBAR_GITHUB_TOKEN: token });
   if (!saved) throw new Error('The GitHub helper did not save the token.');
 }
 

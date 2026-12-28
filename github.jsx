@@ -1,9 +1,9 @@
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { createUnread, errorMessages, fetchAllPage, getWebUrl, saveToken } from './github.js';
-import { createPopup, openInBrowser } from './helper.js';
+import { createPopup, openLink } from './helper.js';
 
-const pageSize = 8; // Also set as `per_page` for "All" in github.ps1.
+const pageSize = 8; // Also set as `per_page` for "All" in helper/src/github.rs.
 
 const newTokenUrl = 'https://github.com/settings/tokens/new?scopes=notifications&description=zebar-github-notifications-only';
 
@@ -163,7 +163,7 @@ function Notifications() {
   async function openPage(url) {
     setOpenError(false);
     try {
-      await openInBrowser(url);
+      await openLink('github', url);
       closePopup();
     } catch (error) {
       setOpenError(true);

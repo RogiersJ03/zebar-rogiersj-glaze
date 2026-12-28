@@ -241,7 +241,7 @@ function MediaPopup() {
       <div class="content">
         <Show
           when={state()}
-          fallback={<p class="message">{isSlow() ? 'The media helper is not running. Run "pnpm build" to build it.' : 'Loading…'}</p>}
+          fallback={<p class="message">{isSlow() ? 'The helper is not running. Run "pnpm build" to build it.' : 'Loading…'}</p>}
         >
           <section>
             <div class="heading">

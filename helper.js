@@ -12,18 +12,26 @@ export function packPath() {
   return currentWidget().htmlPath.replace(/[\\/]dist[\\/][^\\/]+$/, '');
 }
 
-// Run a PowerShell script from this pack and parse the JSON that it prints.
-export async function runScript(script, args, env = {}) {
-  const { stdout } = await run(
-    'powershell',
-    ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-File', script, ...args],
-    { cwd: packPath(), env },
-  );
+// How to start the Rust helper. Zebar looks for a relative program in its own folder
+// instead of in `cwd`, so let a shell start it. Never put anything from outside this
+// pack in the arguments, as the shell could run it: use environment variables.
+export function getHelperCommand(args) {
+  return navigator.userAgent.includes('Windows')
+    ? { program: 'cmd', args: ['/d', '/c', 'bin\\bar-helper.exe', ...args] }
+    : { program: 'sh', args: ['-c', `exec ./bin/bar-helper ${args.join(' ')}`] };
+}
+
+// Run a command of the Rust helper and parse the JSON that it prints.
+export async function runHelper(command, env = {}) {
+  const { program, args } = getHelperCommand(command);
+  const { stdout } = await run(program, args, { cwd: packPath(), env });
   return JSON.parse(stdout);
 }
 
-export function openInBrowser(url) {
-  return run('rundll32', ['url.dll,FileProtocolHandler', url]);
+// Open a link in the browser. `kind` is `github`, `azure-devops` or `web`, and decides
+// which links are allowed.
+export function openLink(kind, url) {
+  return runHelper(['open', kind], { ZEBAR_LINK: url });
 }
 
 // State that the bars on every monitor and the popups share, so that only one of

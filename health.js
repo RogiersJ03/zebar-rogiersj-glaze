@@ -1,4 +1,4 @@
-import { createShared, runScript } from './helper.js';
+import { createShared, runHelper } from './helper.js';
 
 export const healthErrors = {
   'bad-config': 'The config file is not valid JSON. Use "Edit JSON" to fix it.',
@@ -8,7 +8,7 @@ export const healthErrors = {
 export function createHealth() {
   return createShared('health', async previous => {
     try {
-      return await runScript('health.ps1', ['check']);
+      return await runHelper(['health', 'check']);
     } catch (error) {
       console.error('Could not run the health checks.', error);
       return { ...previous, error: 'unavailable' };
@@ -18,10 +18,10 @@ export function createHealth() {
 
 // Always start from the file, so that edits made by hand are kept.
 async function updateConfig(change) {
-  const { text } = await runScript('health.ps1', ['read']);
+  const { text } = await runHelper(['health', 'read']);
   const config = JSON.parse(text);
   config.checks = change(config.checks ?? []);
-  const { saved } = await runScript('health.ps1', ['save'], {
+  const { saved } = await runHelper(['health', 'save'], {
     ZEBAR_HEALTH_CONFIG: `${JSON.stringify(config, null, 2)}\n`,
   });
   if (!saved) throw new Error('The health check config was not saved.');
@@ -50,7 +50,7 @@ export function removeCheck(original) {
 }
 
 export function editConfig() {
-  return runScript('health.ps1', ['edit']);
+  return runHelper(['health', 'edit']);
 }
 
 // Returns undefined when nothing is filled in, so that the setting is left out of

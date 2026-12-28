@@ -15,18 +15,15 @@
       "focused": false,
       "resizable": true,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "resources/fonts/LICENSE.txt", "github.ps1", "azure-devops.ps1", "health.ps1", "bin/media-helper*"],
+      "includeFiles": ["dist/**/*", "resources/fonts/LICENSE.txt", "bin/bar-helper*"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
       },
       "privileges": {
         "shellCommands": [
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File github\\.ps1 unread$" },
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File azure-devops\\.ps1 badge$" },
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File health\\.ps1 check$" },
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\media-helper\\.exe bar$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/media-helper bar$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (bar|github unread|azure-devops badge|health check)$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (bar|github unread|azure-devops badge|health check)$" }
         ]
       },
       "presets": [
@@ -85,15 +82,15 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "github.ps1"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
       },
       "privileges": {
         "shellCommands": [
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File github\\.ps1 (unread|save|all [1-9][0-9]*)$" },
-          { "program": "rundll32", "argsRegex": "^url\\.dll,FileProtocolHandler https://github\\.com/[A-Za-z0-9._/#?=&-]+$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open github|github (unread|save|all [1-9][0-9]*))$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open github|github (unread|save|all [1-9][0-9]*))$" }
         ]
       },
       "presets": [
@@ -117,15 +114,15 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "azure-devops.ps1"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
       },
       "privileges": {
         "shellCommands": [
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File azure-devops\\.ps1 (badge|save|remove|list (reviews|mine|work|approvals) (active|all) [1-9][0-9]*)$" },
-          { "program": "rundll32", "argsRegex": "^url\\.dll,FileProtocolHandler https://dev\\.azure\\.com/[A-Za-z0-9._~%/?=&-]*$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open azure-devops|azure-devops (badge|save|remove|list (reviews|mine|work|approvals) (active|all) [1-9][0-9]*))$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open azure-devops|azure-devops (badge|save|remove|list (reviews|mine|work|approvals) (active|all) [1-9][0-9]*))$" }
         ]
       },
       "presets": [
@@ -149,15 +146,15 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "health.ps1"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
       },
       "privileges": {
         "shellCommands": [
-          { "program": "powershell", "argsRegex": "^-NoProfile -NonInteractive -ExecutionPolicy Bypass -File health\\.ps1 (check|read|save|edit)$" },
-          { "program": "rundll32", "argsRegex": "^url\\.dll,FileProtocolHandler https?://[^\\s\"]+$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe (open web|health (check|read|save|edit))$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper (open web|health (check|read|save|edit))$" }
         ]
       },
       "presets": [
@@ -181,15 +178,15 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "bin/media-helper*"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
       },
       "privileges": {
         "shellCommands": [
-          { "program": "cmd", "argsRegex": "^/d /c bin\\\\media-helper\\.exe art$" },
-          { "program": "sh", "argsRegex": "^-c exec \\./bin/media-helper art$" }
+          { "program": "cmd", "argsRegex": "^/d /c bin\\\\bar-helper\\.exe art$" },
+          { "program": "sh", "argsRegex": "^-c exec \\./bin/bar-helper art$" }
         ]
       },
       "presets": [

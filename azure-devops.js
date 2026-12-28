@@ -1,4 +1,4 @@
-import { createShared, runScript } from './helper.js';
+import { createShared, runHelper } from './helper.js';
 
 // Longer than for GitHub, because every project needs its own requests.
 export const devopsInterval = 120_000;
@@ -10,10 +10,10 @@ export const devopsErrors = {
   unavailable: 'Could not reach Azure DevOps.',
 };
 
-// Without an organization, the script uses all of them.
+// Without an organization, the helper uses all of them.
 async function runDevops(args, organization = '', token) {
   try {
-    return await runScript('azure-devops.ps1', args, {
+    return await runHelper(['azure-devops', ...args], {
       ZEBAR_DEVOPS_ORGANIZATION: organization,
       ...(token && { ZEBAR_DEVOPS_TOKEN: token }),
     });

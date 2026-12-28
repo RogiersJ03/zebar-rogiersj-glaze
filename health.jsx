@@ -1,7 +1,7 @@
 import { createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { addCheck, createHealth, editCheck, editConfig, healthErrors, parseAddress, parseStatus, removeCheck } from './health.js';
-import { createPopup, openInBrowser } from './helper.js';
+import { createPopup, openLink } from './helper.js';
 
 // Adds a check, or edits `props.check` when that is given.
 function CheckForm(props) {
@@ -157,7 +157,7 @@ function HealthChecks() {
                   class="target"
                   title={`${check.url}\n${check.detail}`}
                   disabled={!/^https?:/i.test(check.url)}
-                  onClick={() => openAndClose(() => openInBrowser(check.url), 'Could not open your browser.')}
+                  onClick={() => openAndClose(() => openLink('web', check.url), 'Could not open your browser.')}
                 >
                   <i class={`nf ${getIcon(check)}`} aria-hidden="true"></i>
                   <span class="title">{check.name || check.url}</span>

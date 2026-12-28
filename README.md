@@ -11,17 +11,28 @@ After editing the source, run `pnpm install` and `pnpm build`
 with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
 `zpack.json`, use "Empty cache & reload configs" in the menu of Zebar's tray icon.
 
-`pnpm build` also builds the media helper, for the system that you run it on. It also
-checks the internet connection. That
-needs [Rust](https://rustup.rs); without it, everything else is still built. The
-helper isn't in git, so **run `pnpm build` once after cloning**. `pnpm build:helper`
-only builds the helper.
+`pnpm build` also builds the helper, for the system that you run it on. That needs
+[Rust](https://rustup.rs), and `libssl-dev` and `pkg-config` on Linux. The helper isn't in
+git, so **run `pnpm build` once after cloning**. `pnpm build:helper` only builds the helper.
 
+## How it works
+
+- **The widgets** are web pages made with SolidJS. Zebar gives them the date, CPU, memory,
+  battery, network traffic, system tray and GlazeWM workspaces.
+- **The helper** (`helper/`) is a Rust program for everything that a web page can't do or
+  shouldn't know, like the tokens. It does media and audio, the internet check, GitHub,
+  Azure DevOps, the health checks, and opening links.
+
+`bin/bar-helper bar` and `bin/bar-helper art` keep running, for the bar and the media
+popup. Every other command prints one JSON result and stops, like
+`bin/bar-helper health check`. `zpack.json` lists the commands that each widget may run.
+
+`cargo test --manifest-path helper/Cargo.toml` runs the tests.
 ## Platform support
 
 > [!IMPORTANT]
-> GitHub notifications, Azure DevOps and health checks only work on **Windows** for now.
-> The rest of the bar hasn't been tested on macOS or Linux.
+> The bar has only been tested on **Windows**. The code for macOS and Linux is there,
+> except for media and audio on Linux, but nobody has run it yet.
 
 | Media and audio | Windows | macOS | Linux |
 | --- | --- | --- | --- |
@@ -32,16 +43,16 @@ only builds the helper.
 
 **To do, super high priority: macOS and Linux support**
 
-- [ ] Run `github.ps1`, `azure-devops.ps1` and `health.ps1`, or replacements for them, without Windows PowerShell.
-- [ ] Store the GitHub and Azure DevOps tokens securely without Windows' own encryption (DPAPI).
-- [ ] Open links in the browser without `rundll32`.
+- [ ] Test GitHub, Azure DevOps, the health checks and opening links on macOS and Linux.
+- [ ] Test saving the tokens in the keychain of macOS, and in the keyring of Linux with
+      `secret-tool` (`libsecret-tools`).
 - [ ] Test the whole bar on macOS and Linux.
 - [ ] Test media and audio on macOS, with the [checklist](#macos).
 - [ ] Test the internet check on macOS and Linux. It uses the same code on every system.
 - [ ] Add media and audio to the helper for Linux, once Zebar works there.
 
 GlazeWM runs on Windows and macOS. Zebar's own `media`, `audio` and `systray`
-providers only exist on Windows, which is why this pack has its own media helper.
+providers only exist on Windows, which is why the helper has its own.
 
 ## Internet connection
 
@@ -49,7 +60,7 @@ The network icon becomes a red crossed-out globe when you are connected to a net
 but can't reach the internet. Its tooltip says so too, and whether something else
 answered, which is usually a network that asks you to sign in.
 
-The media helper checks this for the bar (`helper/src/internet.rs`), on every system. It
+The helper checks this for the bar (`helper/src/internet.rs`), on every system. It
 requests <http://www.msftconnecttest.com/connecttest.txt>, the page that Windows itself
 uses, and <http://cp.cloudflare.com/generate_204> if that fails. It does so every
 15 seconds, or 5 seconds while there is no internet, so it can take up to about
@@ -71,8 +82,6 @@ Things that it doesn't notice, or gets wrong:
   shown as having no internet.
 - Without the helper, the icon only shows whether there is a network.
 
-`cargo test --manifest-path helper/Cargo.toml` tests the check.
-
 ## Media and audio
 
 The music icon shows what is playing. Click it to open the popup, use the button next
@@ -88,9 +97,9 @@ How many apps and outputs it shows at once is set at the top of `media.jsx`.
 - **Outputs** has the volume of every output. "Set default" also moves the apps that
   use "System default".
 
-### How it works
+### How media and audio work
 
-`helper/` is a small Rust program that the bar and the popup each start with Zebar's
+The bar and the popup each start the helper (`helper/`) with Zebar's
 shell commands. It prints a JSON message per line when something changes, and reads a
 JSON command per line. `helper/src/main.rs` defines the messages and has the part that
 every system shares. Each system only adds a `Backend`: `windows.rs` or `macos.rs`.
@@ -127,8 +136,8 @@ To test:
 - [ ] Previous, play, pause, next, the position and the album art.
 - [ ] The name of the app, instead of an id like `com.spotify.client`.
 - [ ] Volume, mute and default of every output, and a monitor without volume control.
-- [ ] No `media-helper` or `media-control` keeps running after closing the popup or
-      quitting Zebar: `pgrep -fl media`.
+- [ ] No `bar-helper` or `media-control` keeps running after closing the popup or
+      quitting Zebar: `pgrep -fl "bar-helper|media-control"`.
 
 The volume and output of each app are possible too, but a project of their own: macOS
 has no setting for it, so the helper would have to capture the audio of each app and
@@ -172,7 +181,7 @@ Steps:
    like in `windows.rs`.
 2. Add its crates to `helper/Cargo.toml` under
    `[target.'cfg(target_os = "linux")'.dependencies]`.
-3. The bar and the popup need no changes. They already start `bin/media-helper` with
+3. The bar and the popup need no changes. They already start `bin/bar-helper` with
    `sh` on anything but Windows, and `zpack.json` allows that.
 
 Things to know:
@@ -189,7 +198,7 @@ Things to know:
   time. Use the name of the app as the id.
 - An MPRIS player and a sink input have no shared id. The popup keeps media and apps
   apart, so nothing has to be matched.
-- The helper can be tested without Zebar: run `bin/media-helper art` in a terminal, and
+- The helper can be tested without Zebar: run `bin/bar-helper art` in a terminal, and
   type commands like `{"type":"outputVolume","id":"…","volume":50}`.
 - GlazeWM doesn't run on Linux, and Zebar has no system tray there. The bar hides both.
   [zebar#313](https://github.com/glzr-io/zebar/pull/313) adds workspaces for Sway.
@@ -293,9 +302,9 @@ by hand; "Edit JSON" in the popup opens it. Changes are picked up at the next ch
 - `tcp://host:port` checks pass when something accepts the connection.
 - `intervalSeconds` is at least 10.
 
-Health checks and GitHub notifications use the `curl.exe` that comes with Windows, as it
-quickly falls back to IPv4 on networks where IPv6 doesn't work. Proxies set in Windows
-aren't used; set the `HTTPS_PROXY` environment variable instead.
+Health checks, GitHub and Azure DevOps quickly fall back to IPv4 on networks where IPv6
+doesn't work. They use the proxy that is set in the system, or in the `HTTPS_PROXY`
+environment variable.
 
 Without a connection, checks that get no answer are shown as "Not checked" instead
 of unhealthy, and are tried again every few seconds:

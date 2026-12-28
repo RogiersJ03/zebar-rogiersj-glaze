@@ -1,17 +1,9 @@
 import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createSignal, onCleanup } from 'solid-js';
-import { packPath } from './helper.js';
+import { getHelperCommand, packPath } from './helper.js';
 
 const pingInterval = 30_000;
-
-// Zebar looks for a relative program in its own folder instead of in `cwd`, so let
-// a shell start the helper. These must match `shellCommands` in zpack.json.
-function getCommand(mode) {
-  return navigator.userAgent.includes('Windows')
-    ? { program: 'cmd', args: ['/d', '/c', 'bin\\media-helper.exe', mode] }
-    : { program: 'sh', args: ['-c', `exec ./bin/media-helper ${mode}`] };
-}
 
 // Runs the helper as long as this widget is open. `mode` is `bar`, or `art` to get
 // the album art too. Returns the state, the album art by id, the last error, functions
@@ -49,10 +41,10 @@ export function createMedia(mode) {
       try {
         handleMessage(JSON.parse(data));
       } catch (error) {
-        console.error('Could not read a message of the media helper.', error);
+        console.error('Could not read a message of the helper.', error);
       }
     } else if (type === 'stderr') {
-      console.error('Media helper:', data);
+      console.error('Helper:', data);
     } else if (type === 'terminated') {
       pid = null;
       setState(null);
@@ -71,7 +63,7 @@ export function createMedia(mode) {
   async function start() {
     early.length = 0;
     try {
-      const started = await invoke('shell_spawn', { ...getCommand(mode), options: { cwd: packPath() } });
+      const started = await invoke('shell_spawn', { ...getHelperCommand([mode]), options: { cwd: packPath() } });
       if (stopped) {
         await invoke('shell_kill', { pid: started });
         return;
@@ -82,7 +74,7 @@ export function createMedia(mode) {
         if (payload.pid === pid) handleEvent(payload.event);
       }
     } catch (error) {
-      console.error('Could not start the media helper.', error);
+      console.error('Could not start the helper.', error);
       retry();
     }
   }
@@ -91,7 +83,7 @@ export function createMedia(mode) {
   function send(command) {
     if (pid === null) return;
     invoke('shell_write', { pid, buffer: `${JSON.stringify(command)}\n` })
-      .catch(error => console.error('Could not reach the media helper.', error));
+      .catch(error => console.error('Could not reach the helper.', error));
   }
 
   // Zebar keeps the helper running when a widget closes.
@@ -108,7 +100,7 @@ export function createMedia(mode) {
   const listening = listen('shell-emit', ({ payload }) => {
     if (pid === null) early.push(payload);
     else if (payload.pid === pid) handleEvent(payload.event);
-  }).catch(error => console.error('Could not listen to the media helper.', error));
+  }).catch(error => console.error('Could not listen to the helper.', error));
   void listening.then(() => {
     if (!stopped) void start();
   });

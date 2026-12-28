@@ -4,9 +4,9 @@ import {
   countWaiting, createDevops, devopsErrors, fetchPage, getItemUrl, getOrganizationUrl, getTokenUrl,
   parseOrganization, removeOrganization, saveOrganization,
 } from './azure-devops.js';
-import { createPopup, openInBrowser } from './helper.js';
+import { createPopup, openLink } from './helper.js';
 
-// The number of items on a page is `$pageSize` in azure-devops.ps1.
+// The number of items on a page is `PAGE_SIZE` in helper/src/azure_devops.rs.
 const tabs = [
   { id: 'reviews', label: 'Reviews', empty: 'No pull requests to review.' },
   { id: 'mine', label: 'My PRs', empty: 'You have no pull requests.' },
@@ -267,7 +267,7 @@ function AzureDevops() {
   async function openPage(url) {
     setOpenError(false);
     try {
-      await openInBrowser(url);
+      await openLink('azure-devops', url);
       closePopup();
     } catch (error) {
       setOpenError(true);

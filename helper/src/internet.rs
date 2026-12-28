@@ -3,14 +3,14 @@
 //! that there is no internet for a while after connecting. Works on every system.
 
 use std::io::{self, Read, Write};
-use std::net::{SocketAddr, TcpStream, ToSocketAddrs};
-use std::sync::mpsc::{self, Sender};
+use std::net::{SocketAddr, TcpStream};
+use std::sync::mpsc::Sender;
 use std::thread;
 use std::time::{Duration, Instant};
 
 use serde::Serialize;
 
-use crate::Event;
+use crate::{net, Event};
 
 const INTERVAL: Duration = Duration::from_secs(15);
 const OFFLINE_INTERVAL: Duration = Duration::from_secs(5);
@@ -48,12 +48,16 @@ pub enum Internet {
     Offline,
 }
 
+pub fn now() -> Internet {
+    check(&PAGES, TIMEOUT)
+}
+
 /// Reports the first result and every change, until the receiver is gone.
 pub fn watch(events: Sender<Event>) {
     let mut last = None;
     loop {
         let hint = connectivity_hint();
-        let internet = check(&PAGES, TIMEOUT);
+        let internet = now();
         if last != Some(internet) {
             if events.send(Event::Internet(internet)).is_err() {
                 return;
@@ -80,21 +84,10 @@ fn check(pages: &'static [Page], timeout: Duration) -> Internet {
     result
 }
 
-/// Tries every address of the page at once, because IPv6 or IPv4 may be broken. Looking
-/// up a name has no timeout of its own, so that happens on another thread too.
 fn request(page: &'static Page, timeout: Duration) -> Internet {
     let deadline = Instant::now() + timeout;
-    let (sender, results) = mpsc::channel();
-    thread::spawn(move || {
-        let Ok(addresses) = (page.host, page.port).to_socket_addrs() else { return };
-        for address in addresses {
-            let sender = sender.clone();
-            thread::spawn(move || {
-                let _ = sender.send(request_from(address, page, timeout));
-            });
-        }
-    });
-
+    let attempt = move |address| request_from(address, page, timeout);
+    let results = net::try_addresses(page.host, page.port, attempt);
     let mut result = Internet::Offline;
     // Ends when every address was tried, or at the deadline.
     while let Ok(answer) = results.recv_timeout(deadline.saturating_duration_since(Instant::now())) {

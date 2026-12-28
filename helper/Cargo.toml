@@ -1,12 +1,13 @@
 [package]
-name = "media-helper"
+name = "bar-helper"
 version = "0.0.0"
 edition = "2021"
 publish = false
-description = "Reports and controls media and audio outputs, and checks the internet connection, for the Zebar pack."
+description = "Does everything for the widgets of the Zebar pack that a web page can't."
 
 [dependencies]
 base64 = "0.22"
+reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "http2", "json", "native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 
@@ -29,18 +30,22 @@ features = [
   "Win32_NetworkManagement_Ndis",
   "Win32_Networking_WinSock",
   "Win32_Storage_FileSystem",
+  "Win32_Security_Cryptography",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Registry",
   "Win32_System_Threading",
   "Win32_System_Variant",
   "Win32_System_WinRT",
   "Win32_UI_Shell",
   "Win32_UI_Shell_PropertiesSystem",
+  "Win32_UI_WindowsAndMessaging",
 ]
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
+security-framework = "3"
 
 [profile.release]
 lto = true

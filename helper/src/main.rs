@@ -1,7 +1,10 @@
-//! Reports what is playing, the apps that make sound and the audio outputs, and
-//! controls them. Prints one JSON message per line and reads one JSON command per
-//! line. Every system has its own `Backend`, but the messages are the same. For the
-//! bar, it also reports whether the internet can be reached.
+//! Does everything for the widgets that a web page can't. Most commands print one JSON
+//! result and stop.
+//!
+//! `bar` and `art` keep running. They report what is playing, the apps that make sound
+//! and the audio outputs, and control them. They print one JSON message per line and
+//! read one JSON command per line. Every system has its own `Backend`, but the messages
+//! are the same. For the bar, it also reports whether the internet can be reached.
 
 use std::io::{self, BufRead, Write};
 use std::sync::mpsc::{self, RecvTimeoutError, Sender};
@@ -19,7 +22,14 @@ mod backend;
 #[cfg(windows)]
 #[path = "windows.rs"]
 mod backend;
+mod azure_devops;
+mod files;
+mod github;
+mod health;
 mod internet;
+mod net;
+mod open;
+mod secrets;
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
 compile_error!("There is no backend for this system.");
@@ -138,7 +148,23 @@ fn read_commands(events: Sender<Event>) {
 }
 
 fn main() -> Result<()> {
-    let with_art = std::env::args().any(|arg| arg == "art");
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    let result = match arguments.as_slice() {
+        ["bar"] => return watch(false),
+        ["art"] => return watch(true),
+        ["azure-devops", arguments @ ..] => azure_devops::run(arguments)?,
+        ["github", action] => github::run(action, None)?,
+        ["github", action, page] => github::run(action, Some(page))?,
+        ["health", action] => health::run(action)?,
+        ["open", kind] => open::run(kind)?,
+        _ => return Err("Unknown command.".into()),
+    };
+    println!("{result}");
+    Ok(())
+}
+
+fn watch(with_art: bool) -> Result<()> {
     // The systems don't report every audio change, so look for them as well.
     let interval = Duration::from_millis(if with_art { 500 } else { 1000 });
 
