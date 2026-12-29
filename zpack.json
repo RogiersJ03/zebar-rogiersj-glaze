@@ -75,7 +75,7 @@
           "offsetX": "0px",
           "offsetY": "44px",
           "width": "272px",
-          "height": "274px",
+          "height": "277px",
           "monitorSelection": { "type": "primary" },
           "dockToEdge": { "enabled": false, "edge": null, "windowMargin": "0px" }
         }
@@ -107,7 +107,7 @@
           "offsetX": "127px",
           "offsetY": "44px",
           "width": "400px",
-          "height": "472px",
+          "height": "502px",
           "monitorSelection": { "type": "primary" },
           "dockToEdge": { "enabled": false, "edge": null, "windowMargin": "0px" }
         }
@@ -139,7 +139,7 @@
           "offsetX": "180px",
           "offsetY": "44px",
           "width": "400px",
-          "height": "470px",
+          "height": "502px",
           "monitorSelection": { "type": "primary" },
           "dockToEdge": { "enabled": false, "edge": null, "windowMargin": "0px" }
         }
@@ -171,7 +171,7 @@
           "offsetX": "233px",
           "offsetY": "44px",
           "width": "400px",
-          "height": "442px",
+          "height": "502px",
           "monitorSelection": { "type": "primary" },
           "dockToEdge": { "enabled": false, "edge": null, "windowMargin": "0px" }
         }

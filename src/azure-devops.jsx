@@ -7,7 +7,7 @@ import {
 import { openLink, stopHelper } from './helper.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header as headerStyle, heading, input, itemButton, itemIcon,
-  itemTitle, message, popup, primaryButton, refreshIcon, select, tabButton,
+  itemTitle, manageRow, message, popup, primaryButton, refreshIcon, select, tabButton,
 } from './ui-styles.js';
 import { createSetting } from './settings.js';
 import { createPopup, formatAge } from './shared.js';
@@ -133,7 +133,7 @@ function Organizations(props) {
     <>
       <ul>
         <For each={props.organizations}>{organization => (
-          <li class="grid h-10 grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-x-2">
+          <li class={manageRow}>
             <i class={`nf row-[1/3] text-[16px] ${organization.error ? 'nf-md-alert_circle text-danger' : 'nf-md-check_circle text-success'}`} aria-hidden="true"></i>
             <span class="truncate">{organization.name}</span>
             <span class={`col-[2] row-[2] truncate text-xs ${organization.error ? 'text-danger' : 'text-muted'}`}>{devopsErrors[organization.error] ?? 'Connected'}</span>
@@ -310,10 +310,6 @@ function AzureDevops() {
             <option value={manageOption}>Manage organizations…</option>
           </select>
           <div class={buttonGroup}>
-            <button type="button" class={tabButton} aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
-            <button type="button" class={tabButton} aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
-          </div>
-          <div class={buttonGroup}>
             <button type="button" class={button} title="Refresh" aria-label="Refresh" disabled={loading()} onClick={refresh}>
               <i class={`${refreshIcon} ${loading() ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true"></i>
             </button>
@@ -323,6 +319,10 @@ function AzureDevops() {
             <For each={tabs}>{item => (
               <button type="button" class={tabButton} aria-pressed={tab() === item.id} onClick={() => setTab(item.id)}>{getLabel(item)}</button>
             )}</For>
+          </div>
+          <div class={`${buttonGroup} basis-full`}>
+            <button type="button" class={tabButton} aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
+            <button type="button" class={tabButton} aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
           </div>
         </header>
 
@@ -354,14 +354,14 @@ function AzureDevops() {
                   <li>
                     <button
                       type="button"
-                      class={`${itemButton} h-10 ${isWaiting() ? '' : 'text-muted'}`}
+                      class={`${itemButton} h-10.5 ${isWaiting() ? '' : 'text-muted'}`}
                       title={[item.title, item.author && `by ${item.author}`].filter(Boolean).join('\n')}
                       onClick={() => openPage(getItemUrl(item))}
                     >
                       <i class={`nf ${icons[item.kind]} ${itemIcon} ${isWaiting() ? 'text-accent' : ''}`} aria-hidden="true"></i>
                       <span class={`${itemTitle} ${isWaiting() ? 'font-semibold' : ''}`}>{item.title}</span>
                       <span class={details}>{getDetails(item, tab(), !organization() && organizations().length > 1)}</span>
-                      <span class="text-xs">{formatAge(item.date)}</span>
+                      <span class="text-xs text-muted">{formatAge(item.date)}</span>
                     </button>
                   </li>
                   );

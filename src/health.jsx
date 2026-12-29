@@ -40,14 +40,18 @@ function CheckForm(props) {
   }
 
   return (
-    <form class="mt-1.5 grid flex-1 gap-2" onSubmit={submit}>
-      <input ref={urlInput} class={input} value={url} onInput={event => setAddress(event.currentTarget.value)} aria-label="Address" autocomplete="off" spellcheck={false} placeholder="https://example.com/health or tcp://localhost:5432" />
-      <input ref={nameInput} class={input} value={name} aria-label="Name" autocomplete="off" spellcheck={false} placeholder="Name (optional)" />
-      <input ref={statusInput} class={input} value={expectedStatus.join(', ')} disabled={isTcp()} aria-label="Expected status" autocomplete="off" spellcheck={false} placeholder="Expected status (optional, default 200-299)" />
-      <Show when={error()}><p class="my-3 text-danger" role="alert">{error()}</p></Show>
+    <form class="my-3 grid gap-2" onSubmit={submit}>
+      <label for="address">Address</label>
+      <input ref={urlInput} id="address" class={input} value={url} onInput={event => setAddress(event.currentTarget.value)} autocomplete="off" spellcheck={false} placeholder="https://example.com/health" />
+      <p class="text-xs text-muted">For something that is not a web app, use its host and port, like tcp://localhost:5432.</p>
+      <label for="name">Name (optional)</label>
+      <input ref={nameInput} id="name" class={input} value={name} autocomplete="off" spellcheck={false} />
+      <label for="status">Expected status (optional)</label>
+      <input ref={statusInput} id="status" class={input} value={expectedStatus.join(', ')} disabled={isTcp()} autocomplete="off" spellcheck={false} placeholder="200-299" />
+      <p class="text-xs text-muted">A status like 401, or several like 200, 401.</p>
+      <Show when={error()}><p class="text-danger" role="alert">{error()}</p></Show>
       <div class={formActions}>
-        <button type="button" class={button} onClick={props.onCancel}>Cancel</button>
-        <button type="submit" class={primaryButton} disabled={props.busy}>{props.check ? 'Save' : 'Add'}</button>
+        <button type="submit" class={primaryButton} disabled={props.busy}>{props.busy ? 'Saving…' : 'Save'}</button>
       </div>
     </form>
   );
@@ -132,8 +136,14 @@ function HealthChecks() {
     if (!health().checks || health().error) void update();
   });
 
-  return (
-    <main class={popup} aria-label="Health checks">
+  const SettingsProblem = () => (
+    <Show when={settingsError()}>
+      <p class={`${message} wrap-anywhere whitespace-pre-line`}>The settings have a mistake. Use "Edit JSON" to fix it.{'\n'}{settingsError()}</p>
+    </Show>
+  );
+
+  const Checks = () => (
+    <>
       <header class={header}>
         <h1 class={heading}>{summary()}</h1>
         <div class={buttonGroup}>
@@ -146,9 +156,7 @@ function HealthChecks() {
 
       <div class={content} aria-live="polite" aria-busy={busy()}>
         <Show when={actionError()}><p class={message}>{actionError()}</p></Show>
-        <Show when={settingsError()}>
-          <p class={`${message} wrap-anywhere whitespace-pre-line`}>The settings have a mistake. Use "Edit JSON" to fix it.{'\n'}{settingsError()}</p>
-        </Show>
+        <SettingsProblem />
         <Show when={health().error && !busy()}><p class={message}>{healthErrors[health().error]}</p></Show>
         <Show
           when={checks().length > 0}
@@ -200,19 +208,28 @@ function HealthChecks() {
       </div>
 
       <footer class={footer}>
-        <Show
-          when={form()}
-          keyed
-          fallback={(
-            <>
-              <span class="text-xs text-muted">Checked every {settings().health.intervalSeconds} s</span>
-              <button type="button" class={button} onClick={() => setForm({})}>+ Add check</button>
-            </>
-          )}
-        >
-          {({ check }) => <CheckForm check={check} busy={busy()} checks={checks()} onSave={save} onCancel={() => setForm(null)} />}
-        </Show>
+        <span class="text-xs text-muted">Checked every {settings().health.intervalSeconds} s</span>
+        <button type="button" class={button} onClick={() => setForm({})}>+ Add check</button>
       </footer>
+    </>
+  );
+
+  return (
+    <main class={popup} aria-label="Health checks">
+      <Show when={form()} keyed fallback={<Checks />}>
+        {({ check }) => (
+          <>
+            <header class={header}>
+              <h1 class={heading}>{check ? 'Edit check' : 'Add check'}</h1>
+              <button type="button" class={button} onClick={() => setForm(null)}>‹ Back</button>
+            </header>
+            <div class={content}>
+              <SettingsProblem />
+              <CheckForm check={check} busy={busy()} checks={checks()} onSave={save} />
+            </div>
+          </>
+        )}
+      </Show>
     </main>
   );
 }

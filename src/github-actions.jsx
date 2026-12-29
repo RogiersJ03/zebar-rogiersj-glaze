@@ -6,7 +6,7 @@ import {
 } from './github-actions.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header as headerStyle, input, itemButton, itemIcon,
-  itemTitle, message, primaryButton, refreshIcon, spinner, tabButton,
+  itemTitle, manageRow, message, primaryButton, refreshIcon, spinner, tabButton,
 } from './ui-styles.js';
 import { createSetting } from './settings.js';
 import { formatAge } from './shared.js';
@@ -55,7 +55,7 @@ function RemoveButton(props) {
 // A repository or an account, with its buttons as children.
 function Row(props) {
   return (
-    <li class="grid h-10 grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-x-2">
+    <li class={manageRow}>
       <i class={`nf row-[1/3] text-[16px] ${props.error ? 'nf-md-alert_circle text-danger' : 'nf-md-check_circle text-success'}`} aria-hidden="true"></i>
       <span class="truncate" title={props.name}>{props.name}</span>
       <span class={`col-[2] row-[2] truncate text-xs ${props.error ? 'text-danger' : 'text-muted'}`} title={actionsErrors[props.error]}>
@@ -244,7 +244,7 @@ function Repositories(props) {
         <Show when={props.found} fallback={<p class={message}>Loading…</p>}>
           <ul>
             <For each={choices()} fallback={<li class={message}>Nothing else to add.</li>}>{repository => (
-              <li class="grid h-7 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2">
+              <li class="grid h-7 grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-x-2 pl-2">
                 <span class="truncate" title={repository.name}>{repository.name}</span>
                 <span class="text-xs text-muted">{repository.private ? 'private' : ''}</span>
                 <button
