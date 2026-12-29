@@ -8,7 +8,7 @@ import { actionsErrors, createActions, createSeenFailures, getNewFailures, getRu
 import { createHealth, healthErrors } from './health.js';
 import { internet } from './internet.js';
 import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
-import { focusRing } from './ui-styles.js';
+import { focusRing, spinner } from './ui-styles.js';
 import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from '../zpack.json';
 
@@ -186,10 +186,18 @@ function getBatteryDetails(percent, battery) {
 }
 
 // A button with an icon, and what is next to it.
+// `mark` is a class for something small on the corner of the icon.
 function IconWidget(props) {
   return (
     <button type="button" class={iconWidget} title={props.label} aria-label={props.label} onClick={props.onClick}>
-      <i class={`nf ${props.icon} text-lg text-icon`} aria-hidden="true"></i>
+      <span class="relative flex" aria-hidden="true">
+        <i class={`nf ${props.icon} text-lg text-icon`}></i>
+        {props.mark && (
+          <span class="absolute -right-0.5 -bottom-1 grid size-3.5 place-items-center rounded-full bg-bar">
+            <i class={props.mark}></i>
+          </span>
+        )}
+      </span>
       {props.children}
     </button>
   );
@@ -239,6 +247,13 @@ function App() {
   const runningActions = createMemo(() => getRunning(actions()));
   const failedActions = createMemo(() => getNewFailures(actions(), seenFailures()));
   const actionsProblems = () => (actions().repositories ?? []).filter(repository => repository.error);
+
+  // One mark for both, as there is little space: red when something failed.
+  function getActionsMark() {
+    const hasFailed = failedActions().length > 0;
+    if (runningActions().length > 0) return `${spinner} size-2.5 ${hasFailed ? 'text-danger' : 'text-accent'}`;
+    return hasFailed && 'nf nf-md-close_circle text-sm leading-none text-danger';
+  }
 
   function getGithubDetails() {
     if (githubError()) return 'Could not open GitHub';
@@ -479,18 +494,9 @@ function App() {
 
         <div class="absolute left-full ml-6 flex gap-1.5">
           {show().github && (
-            <IconWidget icon="nf-fa-github" label={getGithubDetails()} onClick={openGithub}>
+            <IconWidget icon="nf-fa-github" mark={getActionsMark()} label={getGithubDetails()} onClick={openGithub}>
               {unread().items?.length > 0 && (
                 <span class={`${badge} bg-accent`}>{unread().items.length > 99 ? '99+' : unread().items.length}</span>
-              )}
-              {/* One icon for both, as there is little space: red when something failed. */}
-              {(runningActions().length > 0 || failedActions().length > 0) && (
-                <i
-                  class={`nf text-base leading-none ${runningActions().length > 0 ? 'nf-md-loading motion-safe:animate-spin' : 'nf-md-close_circle'} ${
-                    failedActions().length > 0 ? 'text-danger' : 'text-icon'
-                  }`}
-                  aria-hidden="true"
-                ></i>
               )}
               {(unread().error || actions().error || actionsProblems().length > 0) && <span>!</span>}
             </IconWidget>

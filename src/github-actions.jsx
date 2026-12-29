@@ -6,7 +6,7 @@ import {
 } from './github-actions.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header as headerStyle, input, itemButton, itemIcon,
-  itemTitle, message, primaryButton, refreshIcon, tabButton,
+  itemTitle, message, primaryButton, refreshIcon, spinner, tabButton,
 } from './ui-styles.js';
 import { createSetting } from './settings.js';
 import { formatAge } from './shared.js';
@@ -14,7 +14,6 @@ import { formatAge } from './shared.js';
 const header = `${headerStyle} flex-wrap gap-1.5`;
 
 function getIcon(run) {
-  if (run.status === 'in_progress') return 'nf-md-loading text-accent motion-safe:animate-spin';
   if (isUnfinished(run)) return 'nf-md-clock_outline text-accent';
   if (isFailed(run)) return 'nf-md-close_circle text-danger';
   if (run.conclusion === 'success') return 'nf-md-check_circle text-success';
@@ -453,7 +452,12 @@ export function Actions(props) {
                     title={getTooltip(run)}
                     onClick={() => props.onOpen(getRunUrl(run))}
                   >
-                    <i class={`nf ${getIcon(run)} ${itemIcon} text-center leading-none`} aria-hidden="true"></i>
+                    <i
+                      class={run.status === 'in_progress'
+                        ? `${spinner} size-3.5 row-[1/3] justify-self-center text-accent`
+                        : `nf ${getIcon(run)} ${itemIcon} text-center leading-none`}
+                      aria-hidden="true"
+                    ></i>
                     <span class={`${itemTitle} ${isUnfinished(run) ? 'font-semibold' : ''}`}>{run.title}</span>
                     <span class={details}>{[getProgress(run), run.workflow, run.repo].filter(Boolean).join(' · ')}</span>
                     <span class="text-xs text-muted tabular-nums">{getTime(run)}</span>

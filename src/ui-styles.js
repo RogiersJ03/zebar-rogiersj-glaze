@@ -20,6 +20,8 @@ export const button = `${plainButton} px-2`;
 export const primaryButton = `${control} bg-accent px-2 text-on-accent enabled:hover:bg-accent-hover`;
 // Filled when `aria-pressed` is true.
 export const tabButton = `${control} px-2 enabled:not-aria-pressed:hover:bg-current/12 aria-pressed:bg-accent aria-pressed:text-on-accent`;
+// A ring with a faint part that goes around, in the color of the text. Needs a size.
+export const spinner = 'shrink-0 rounded-full border-2 border-current border-t-current/20 motion-safe:animate-spin';
 export const refreshIcon = 'nf nf-md-refresh block text-base';
 
 // A button with an icon that is two lines high, a title, and details below it.

@@ -409,8 +409,8 @@ The "Actions" tab of the GitHub popup shows the latest workflow runs of the repo
 you choose. What still runs comes first, with its current step and how long it has been
 running. Finished runs show how long they took. Click a run to open it on GitHub.
 
-While something runs, a circle spins next to the GitHub icon in the bar. A red icon means that
-a workflow failed. It disappears when you open the tab.
+While something runs, a small circle spins on the corner of the GitHub icon in the bar. A red mark
+there means that a workflow failed. It disappears when you open the tab.
 
 ### Add an account
 
