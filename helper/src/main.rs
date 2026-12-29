@@ -297,6 +297,11 @@ fn print_new_error(last_error: &mut String, message: String) -> Result<()> {
     Ok(())
 }
 
+/// The text in a JSON value, or an empty one for anything else.
+pub fn text(value: &Value) -> String {
+    value.as_str().unwrap_or_default().to_string()
+}
+
 pub fn art_id(bytes: &[u8]) -> String {
     use std::hash::{DefaultHasher, Hash, Hasher};
     let mut hasher = DefaultHasher::new();

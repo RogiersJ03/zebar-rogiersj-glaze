@@ -9,7 +9,7 @@ import subsetFont from 'subset-font';
 const folder = import.meta.dirname;
 const fontPath = join(folder, 'resources/fonts/NerdFontsSymbols.woff2');
 
-export function findIcons(sources) {
+function findIcons(sources) {
   return [...new Set(sources.flatMap(source => source.match(/\bnf-[a-z]+-\w+/g) ?? []))].sort();
 }
 
@@ -48,7 +48,7 @@ function readCharacters(font) {
   return characters;
 }
 
-export async function createIconCss(icons) {
+async function createIconCss(icons) {
   const font = readFileSync(fontPath);
   const characters = readCharacters(await convert(font, 'truetype'));
   const missing = icons.filter(icon => !characters.has(icon.slice(3)));

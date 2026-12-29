@@ -12,7 +12,7 @@ use reqwest::header::ACCEPT;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 
-use crate::{config, files, net, secrets, Result};
+use crate::{config, files, net, secrets, text, Result};
 
 const TOKENS: &str = "zebar-azure-devops.json";
 const API: &str = "https://dev.azure.com";
@@ -358,7 +358,7 @@ fn approvals(organizations: &[Organization], with_all: bool, needed: usize) -> V
     requests
 }
 
-/// The ids that are needed for this page, and how many there are for each organization.
+/// Asks each organization for the ids of the work items.
 fn find_work_items(client: &Client, organizations: &[Organization], with_all: bool) -> Vec<Request> {
     // Names of finished states differ between processes. These are the built-in ones.
     let active = if with_all {
@@ -506,10 +506,6 @@ fn read_work_items(query: &Request, name: &str, needed: usize) -> Vec<Request> {
             Request { body: Some(body), ..Request::new(query.organization, url, Kind::Work) }
         })
         .collect()
-}
-
-fn text(value: &Value) -> String {
-    value.as_str().unwrap_or_default().to_string()
 }
 
 fn is_person(reviewer: &Value, user_id: &str) -> bool {

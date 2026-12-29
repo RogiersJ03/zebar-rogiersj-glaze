@@ -38,7 +38,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::Win32::System::WinRT::RoGetActivationFactory;
 use windows::Win32::UI::Shell::{IShellItem, SHCreateItemFromParsingName, SIGDN_NORMALDISPLAY};
-use windows_core::{interface, IUnknown, IUnknown_Vtbl, GUID};
+use windows_core::{interface, IUnknown, IUnknown_Vtbl, RuntimeType, GUID};
 use windows_future::{AsyncStatus, IAsyncOperation};
 
 use crate::{art_id, from_percent, to_percent, App, Command, Event, Media, Output, Result, State};
@@ -218,18 +218,14 @@ impl Backend {
 
     pub fn run(&mut self, command: Command) -> Result<()> {
         match command {
-            Command::Toggle { id } => {
-                accepted(wait(self.session(&id)?.TryTogglePlayPauseAsync()?)?)?
-            }
-            Command::Next { id } => accepted(wait(self.session(&id)?.TrySkipNextAsync()?)?)?,
-            Command::Previous { id } => {
-                accepted(wait(self.session(&id)?.TrySkipPreviousAsync()?)?)?
-            }
+            Command::Toggle { id } => accept(self.session(&id)?.TryTogglePlayPauseAsync()?)?,
+            Command::Next { id } => accept(self.session(&id)?.TrySkipNextAsync()?)?,
+            Command::Previous { id } => accept(self.session(&id)?.TrySkipPreviousAsync()?)?,
             Command::Seek { id, position } => {
                 let session = self.session(&id)?;
                 let start = session.GetTimelineProperties()?.StartTime()?.Duration;
                 let ticks = start + (position.max(0.0) * 1e7) as i64;
-                accepted(wait(session.TryChangePlaybackPositionAsync(ticks)?)?)?
+                accept(session.TryChangePlaybackPositionAsync(ticks)?)?
             }
             Command::AppVolume { id, volume } => {
                 for session in &self.sound(&id)?.volumes {
@@ -418,31 +414,16 @@ impl Backend {
             let count = counts.entry(source.clone()).or_insert(0);
             *count += 1;
             let stale = Arc::new(AtomicBool::new(true));
-
-            let events = self.events.clone();
-            let properties_stale = stale.clone();
-            let properties = session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                properties_stale.store(true, Ordering::Relaxed);
-                let _ = events.send(Event::Changed);
-                Ok(())
-            }))?;
-            let events = self.events.clone();
-            let playback = session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
-                let _ = events.send(Event::Changed);
-                Ok(())
-            }))?;
-            let events = self.events.clone();
-            let timeline =
-                session.TimelinePropertiesChanged(&TypedEventHandler::new(move |_, _| {
-                    let _ = events.send(Event::Changed);
-                    Ok(())
-                }))?;
-
+            let tokens = [
+                session.MediaPropertiesChanged(&on_change(&self.events, Some(&stale)))?,
+                session.PlaybackInfoChanged(&on_change(&self.events, None))?,
+                session.TimelinePropertiesChanged(&on_change(&self.events, None))?,
+            ];
             players.push(Player {
                 id: format!("{source}#{count}"),
                 app: app_name(&source),
                 session,
-                tokens: [properties, playback, timeline],
+                tokens,
                 stale,
                 title: String::new(),
                 artist: String::new(),
@@ -456,21 +437,29 @@ impl Backend {
 
 fn watch_players(events: &Sender<Event>, stale: &Arc<AtomicBool>) -> Result<SessionManager> {
     let manager = wait(SessionManager::RequestAsync()?)?;
+    manager.SessionsChanged(&on_change(events, Some(stale)))?;
+    Ok(manager)
+}
+
+/// Reports a change, after marking what has to be read again.
+fn on_change<S: RuntimeType + 'static, A: RuntimeType + 'static>(
+    events: &Sender<Event>,
+    stale: Option<&Arc<AtomicBool>>,
+) -> TypedEventHandler<S, A> {
     let events = events.clone();
-    let stale = stale.clone();
-    manager.SessionsChanged(&TypedEventHandler::new(move |_, _| {
-        stale.store(true, Ordering::Relaxed);
+    let stale = stale.cloned();
+    TypedEventHandler::new(move |_, _| {
+        if let Some(stale) = &stale {
+            stale.store(true, Ordering::Relaxed);
+        }
         let _ = events.send(Event::Changed);
         Ok(())
-    }))?;
-    Ok(manager)
+    })
 }
 
 /// Waits for an operation, but not forever, because an app that hangs may never
 /// answer.
-fn wait<T: windows_core::RuntimeType + 'static>(
-    operation: IAsyncOperation<T>,
-) -> Result<T> {
+fn wait<T: RuntimeType + 'static>(operation: IAsyncOperation<T>) -> Result<T> {
     let start = Instant::now();
     while operation.Status()? == AsyncStatus::Started {
         if start.elapsed() > Duration::from_secs(2) {
@@ -482,8 +471,9 @@ fn wait<T: windows_core::RuntimeType + 'static>(
     Ok(operation.GetResults()?)
 }
 
-fn accepted(accepted: bool) -> Result<()> {
-    if accepted {
+/// Waits for the answer to a request.
+fn accept(request: IAsyncOperation<bool>) -> Result<()> {
+    if wait(request)? {
         Ok(())
     } else {
         Err("The app did not accept that.".into())
@@ -515,15 +505,8 @@ fn read_art(thumbnail: &IRandomAccessStreamReference) -> Result<Option<(String, 
         return Ok(None);
     }
     let reader = DataReader::CreateDataReader(&stream.GetInputStreamAt(0)?)?;
-    let loading = reader.LoadAsync(size as u32)?;
-    let start = Instant::now();
-    while loading.Status()? == AsyncStatus::Started {
-        if start.elapsed() > Duration::from_secs(2) {
-            return Err("The app did not answer.".into());
-        }
-        thread::sleep(Duration::from_millis(2));
-    }
-    let mut bytes = vec![0; loading.GetResults()? as usize];
+    let length: u32 = wait(reader.LoadAsync(size as u32)?.cast()?)?;
+    let mut bytes = vec![0; length as usize];
     reader.ReadBytes(&mut bytes)?;
     let content_type = stream.ContentType()?.to_string();
     let content_type = match bytes.as_slice() {

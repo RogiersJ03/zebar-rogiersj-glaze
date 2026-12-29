@@ -5,14 +5,13 @@ use std::sync::mpsc::RecvTimeoutError;
 use std::thread;
 use std::time::{Duration, Instant};
 
-use reqwest::blocking::Client;
 use reqwest::redirect::Policy;
 use reqwest::Url;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Map, Value};
 
 use crate::internet::{self, Internet};
-use crate::{config, net, Result};
+use crate::{config, net, text, Result};
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -50,7 +49,7 @@ fn change(checks: &mut Vec<Value>, action: Action) -> Result<()> {
         checks
             .iter()
             .position(|check| {
-                text_of(&check["name"]) == original.name && text_of(&check["url"]) == original.url
+                text(&check["name"]) == original.name && text(&check["url"]) == original.url
             })
             .ok_or("That check is no longer in the settings.")
     };
@@ -86,7 +85,6 @@ fn set(check: &mut Map<String, Value>, changes: Map<String, Value>) {
     }
 }
 
-#[derive(Clone)]
 struct Check {
     name: String,
     url: String,
@@ -123,37 +121,30 @@ enum Outcome {
 fn check(settings: &Value) -> Value {
     // Start every check at once, then wait for them together.
     let timeout = Duration::from_secs(settings["timeoutSeconds"].as_u64().unwrap_or(10));
-    let running: Vec<_> = list(&settings["checks"])
-        .into_iter()
-        .map(read_check)
-        .map(|check| {
-            let job = check.clone();
-            let thread = thread::spawn(move || {
-                let start = Instant::now();
-                let outcome = run_check(&job, timeout);
-                (outcome, start.elapsed().as_millis() as u64)
-            });
-            (check, thread)
-        })
-        .collect();
-    let results: Vec<_> = running
-        .into_iter()
-        .map(|(check, thread)| {
-            let failed = |_| (Outcome::Invalid("The check failed.".to_string()), 0);
-            (check, thread.join().unwrap_or_else(failed))
-        })
-        .collect();
+    let checks: Vec<_> = list(&settings["checks"]).into_iter().map(read_check).collect();
+    let run = |check| {
+        let start = Instant::now();
+        let outcome = run_check(check, timeout);
+        (outcome, start.elapsed().as_millis() as u64)
+    };
+    let failed = |_| (Outcome::Invalid("The check failed.".to_string()), 0);
+    let results: Vec<_> = thread::scope(|threads| {
+        let running: Vec<_> =
+            checks.iter().map(|check| threads.spawn(move || run(check))).collect();
+        running.into_iter().map(|thread| thread.join().unwrap_or_else(failed)).collect()
+    });
 
     let is_unanswered = |wanted: Scope| {
-        results.iter().any(|(_, (outcome, _))| {
+        results.iter().any(|(outcome, _)| {
             matches!(outcome, Outcome::Unanswered { scope, .. } if *scope == wanted)
         })
     };
     let has_network = !is_unanswered(Scope::Network) || has_network();
     let has_internet = !is_unanswered(Scope::Internet) || internet::now() == Internet::Online;
 
-    let reports: Vec<_> = results
+    let reports: Vec<_> = checks
         .into_iter()
+        .zip(results)
         .map(|(check, (outcome, milliseconds))| {
             let (healthy, unknown, detail) = match outcome {
                 Outcome::Answered { healthy, detail } => (healthy, false, detail),
@@ -184,8 +175,8 @@ fn check(settings: &Value) -> Value {
 fn read_check(check: &Value) -> Check {
     let expected = list(&check["expectedStatus"]).into_iter();
     Check {
-        name: text_of(&check["name"]),
-        url: text_of(&check["url"]),
+        name: text(&check["name"]),
+        url: text(&check["url"]),
         expected: expected.filter_map(|status| status.as_u64()?.try_into().ok()).collect(),
     }
 }
@@ -197,10 +188,6 @@ fn list(value: &Value) -> Vec<&Value> {
         Value::Array(values) => values.iter().collect(),
         value => vec![value],
     }
-}
-
-fn text_of(value: &Value) -> String {
-    value.as_str().unwrap_or_default().to_string()
 }
 
 fn run_check(check: &Check, timeout: Duration) -> Outcome {
@@ -233,7 +220,7 @@ fn check_page(
         .user_agent("zebar-health-check")
         .redirect(redirects)
         .build()
-        .and_then(|client: Client| client.get(url).send())
+        .and_then(|client| client.get(url).send())
         .map_err(|error| if error.is_timeout() { no_response(timeout) } else { net::reason(&error) })?;
     let status = response.status().as_u16();
     if expected.is_empty() {

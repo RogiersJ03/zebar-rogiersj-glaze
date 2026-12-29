@@ -22,21 +22,18 @@ pub fn run(link: Link) -> Result<Value> {
 
 fn allowed(kind: &str, link: &str) -> Option<Url> {
     let link = Url::parse(link).ok()?;
-    let host = match kind {
-        "github" => Some("github.com"),
-        "azure-devops" => Some("dev.azure.com"),
-        "web" => None,
-        _ => return None,
+    let is_on = |host| {
+        link.scheme() == "https"
+            && link.host_str() == Some(host)
+            && link.port().is_none()
+            && link.username().is_empty()
+            && link.password().is_none()
     };
-    let is_allowed = match host {
-        Some(host) => {
-            link.scheme() == "https"
-                && link.host_str() == Some(host)
-                && link.port().is_none()
-                && link.username().is_empty()
-                && link.password().is_none()
-        }
-        None => matches!(link.scheme(), "http" | "https"),
+    let is_allowed = match kind {
+        "github" => is_on("github.com"),
+        "azure-devops" => is_on("dev.azure.com"),
+        "web" => matches!(link.scheme(), "http" | "https"),
+        _ => false,
     };
     is_allowed.then_some(link)
 }
@@ -84,7 +81,7 @@ mod system {
         let input = INPUT { r#type: INPUT_MOUSE, ..Default::default() };
         unsafe {
             SendInput(&[input], size_of::<INPUT>() as i32);
-            let com =CoInitializeEx(None, COINIT_APARTMENTTHREADED);
+            let com = CoInitializeEx(None, COINIT_APARTMENTTHREADED);
             let result = ShellExecuteExW(&mut info);
             if com.is_ok() {
                 CoUninitialize();
@@ -135,6 +132,8 @@ mod tests {
         for (kind, link) in [
             ("github", "https://github.com.example.com/"),
             ("github", "https://github.com@example.com/"),
+            ("github", "https://user:password@github.com/"),
+            ("github", "https://github.com:8443/"),
             ("github", "http://github.com/"),
             ("azure-devops", "https://github.com/"),
             ("web", "file:///C:/Windows/System32/calc.exe"),

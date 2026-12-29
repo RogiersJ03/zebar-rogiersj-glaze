@@ -7,15 +7,14 @@ import { createUnread, errorMessages } from './github.js';
 import { createHealth, healthErrors } from './health.js';
 import { internet } from './internet.js';
 import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
+import { focusRing } from './popup-styles.js';
 import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from './zpack.json';
 
 const lowBatteryThreshold = 20;
 
-const focusRing = 'focus-visible:outline focus-visible:-outline-offset-1 focus-visible:outline-focus';
 const widget = `cursor-pointer rounded-sm px-1.5 py-[3px] hover:bg-current/12 ${focusRing}`;
 const iconWidget = `${widget} flex items-center gap-[5px]`;
-const widgetIcon = 'text-lg text-icon';
 const badge = 'min-w-2 rounded-[9px] px-[5px] py-px text-center text-sm leading-4 text-on-accent';
 const smallButton = `grid min-h-5.5 min-w-5.5 cursor-pointer place-items-center rounded-sm ${focusRing}`;
 const smallHover = 'hover:bg-current/14';
@@ -177,6 +176,16 @@ function getBatteryDetails(percent, battery) {
   ].filter(Boolean).join('\n');
 }
 
+// A button with an icon, and what is next to it.
+function IconWidget(props) {
+  return (
+    <button type="button" class={iconWidget} title={props.label} aria-label={props.label} onClick={props.onClick}>
+      <i class={`nf ${props.icon} text-lg text-icon`} aria-hidden="true"></i>
+      {props.children}
+    </button>
+  );
+}
+
 function App() {
   const show = createSetting(({ bar }) => bar.show);
   const highCpuPercent = createSetting(({ bar }) => bar.highCpuPercent);
@@ -199,18 +208,20 @@ function App() {
   ));
   const hasZebarBattery = createMemo(() => Number.isFinite(battery()?.chargePercent));
   const batteryPercent = () => hasZebarBattery() ? battery().chargePercent : webBatteryPercent();
+  const isBatteryLow = () => batteryPercent() < lowBatteryThreshold;
   const [unread, refreshUnread] = createUnread();
   const [devops, refreshDevops] = createDevops();
   const [health, , refreshHealthIfDue] = createHealth();
   const [isTitleShown] = createTitleSetting();
   const media = createMemo(() => getMainMedia(mediaState()));
+  const defaultOutput = () => mediaState()?.outputs.find(output => output.isDefault);
   const unhealthy = createMemo(() => (health().checks ?? []).filter(check => !check.healthy && !check.unknown));
   const unknown = createMemo(() => (health().checks ?? []).filter(check => check.unknown));
 
   refreshEvery(({ bar, github }) => bar.show.github && github.intervalSeconds, refreshUnread);
   refreshEvery(({ bar, azureDevops }) => bar.show.azureDevops && azureDevops.intervalSeconds, refreshDevops);
   // It can be due sooner than the interval, so look often. Changed settings are always due.
-  refreshEvery(({ bar, health }) => bar.show.health && health && 5, refreshHealthIfDue);
+  refreshEvery(({ bar }) => bar.show.health && 5, refreshHealthIfDue);
 
   function getGithubDetails() {
     if (githubError()) return 'Could not open GitHub notifications';
@@ -250,7 +261,7 @@ function App() {
 
   function getMediaDetails() {
     if (mediaOpenError()) return 'Could not open media and audio';
-    const output = mediaState()?.outputs.find(output => output.isDefault);
+    const output = defaultOutput();
     return [
       media()?.title,
       media()?.artist,
@@ -263,7 +274,7 @@ function App() {
   let wheelVolume = null;
   let wheelTimer;
   function changeVolume(event) {
-    const output = mediaState()?.outputs.find(output => output.isDefault);
+    const output = defaultOutput();
     if (!event.deltaY || !Number.isFinite(output?.volume)) return;
     // Count from the last volume that was sent, as the helper reports it later.
     // One notch of a mouse wheel is about 100, and touchpads send many small steps.
@@ -421,26 +432,15 @@ function App() {
         {show().media && (
           // Beside the clock without taking up space, so that the clock stays centered.
           <div class="absolute right-full mr-6 flex" onWheel={changeVolume}>
-            <button
-              type="button"
-              class={iconWidget}
-              title={getMediaDetails()}
-              aria-label={getMediaDetails()}
-              onClick={openMedia}
-            >
-              <i class={`nf nf-md-music_note ${widgetIcon}`} aria-hidden="true"></i>
+            <IconWidget icon="nf-md-music_note" label={getMediaDetails()} onClick={openMedia}>
               {isTitleShown() && media()?.title && <span class="max-w-[clamp(0px,50vw-900px,320px)] truncate">{media().title}</span>}
-            </button>
+            </IconWidget>
             {media()?.canToggle && (
-              <button
-                type="button"
-                class={iconWidget}
-                title={media().playing ? 'Pause' : 'Play'}
-                aria-label={media().playing ? 'Pause' : 'Play'}
+              <IconWidget
+                icon={media().playing ? 'nf-md-pause' : 'nf-md-play'}
+                label={media().playing ? 'Pause' : 'Play'}
                 onClick={() => sendMedia({ type: 'toggle', id: media().id })}
-              >
-                <i class={`nf ${media().playing ? 'nf-md-pause' : 'nf-md-play'} ${widgetIcon}`} aria-hidden="true"></i>
-              </button>
+              />
             )}
           </div>
         )}
@@ -458,47 +458,30 @@ function App() {
 
         <div class="absolute left-full ml-6 flex gap-1.5">
           {show().github && (
-            <button
-              type="button"
-              class={iconWidget}
-              title={getGithubDetails()}
-              aria-label={getGithubDetails()}
-              onClick={openGithub}
-            >
-              <i class={`nf nf-fa-github ${widgetIcon}`} aria-hidden="true"></i>
+            <IconWidget icon="nf-fa-github" label={getGithubDetails()} onClick={openGithub}>
               {unread().items?.length > 0 && (
                 <span class={`${badge} bg-accent`}>{unread().items.length > 99 ? '99+' : unread().items.length}</span>
               )}
               {unread().error && <span>!</span>}
-            </button>
+            </IconWidget>
           )}
 
           {show().azureDevops && (
-            <button
-              type="button"
-              class={iconWidget}
-              title={getDevopsDetails()}
-              aria-label={getDevopsDetails()}
-              onClick={openDevops}
-            >
-              <i class={`nf nf-md-microsoft_azure_devops ${widgetIcon}`} aria-hidden="true"></i>
+            <IconWidget icon="nf-md-microsoft_azure_devops" label={getDevopsDetails()} onClick={openDevops}>
               {waiting() > 0 && <span class={`${badge} bg-accent`}>{waiting() > 99 ? '99+' : waiting()}</span>}
               {(devops().error || devopsFailures().length > 0) && <span>!</span>}
-            </button>
+            </IconWidget>
           )}
 
           {show().health && (
-            <button
-              type="button"
-              class={iconWidget}
-              title={getHealthDetails()}
-              aria-label={getHealthDetails()}
+            <IconWidget
+              icon={`nf-md-heart_pulse ${unknown().length > 0 && !unhealthy().length ? 'opacity-50' : ''}`}
+              label={getHealthDetails()}
               onClick={openHealth}
             >
-              <i class={`nf nf-md-heart_pulse ${widgetIcon} ${unknown().length > 0 && !unhealthy().length ? 'opacity-50' : ''}`} aria-hidden="true"></i>
               {unhealthy().length > 0 && <span class={`${badge} bg-danger`}>{unhealthy().length}</span>}
               {health().error && <span>!</span>}
-            </button>
+            </IconWidget>
           )}
         </div>
       </div>
@@ -584,14 +567,14 @@ function App() {
 
         {show().battery && Number.isFinite(batteryPercent()) && (
           <div
-            class={`${stat} relative ${batteryPercent() < lowBatteryThreshold ? 'text-danger' : ''}`}
+            class={`${stat} relative ${isBatteryLow() ? 'text-danger' : ''}`}
             title={getBatteryDetails(batteryPercent(), hasZebarBattery() ? battery() : null)}
           >
             {/* Show icon for whether battery is charging. */}
             {hasZebarBattery() && battery().isCharging && (
-              <i class={`nf nf-md-power_plug absolute top-[3px] -left-2 text-[7px] ${batteryPercent() < lowBatteryThreshold ? '' : 'text-icon'}`}></i>
+              <i class={`nf nf-md-power_plug absolute top-[3px] -left-2 text-[7px] ${isBatteryLow() ? '' : 'text-icon'}`}></i>
             )}
-            <i class={`nf ${getBatteryIcon(batteryPercent())} ${statIcon} ${batteryPercent() < lowBatteryThreshold ? '' : 'text-icon'}`}></i>
+            <i class={`nf ${getBatteryIcon(batteryPercent())} ${statIcon} ${isBatteryLow() ? '' : 'text-icon'}`}></i>
             <span class={statValue}>{Math.round(batteryPercent())}%</span>
           </div>
         )}

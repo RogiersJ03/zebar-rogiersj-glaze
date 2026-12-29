@@ -29,7 +29,7 @@ mod system {
 
     pub fn open(_account: &str, sealed: &str) -> Result<String> {
         let sealed = sealed.trim();
-        if sealed.is_empty() || sealed.len() % 2 != 0 || !sealed.is_ascii() {
+        if sealed.is_empty() || !sealed.len().is_multiple_of(2) || !sealed.is_ascii() {
             return Err("This is not a saved token.".into());
         }
         let mut bytes = (0..sealed.len())
@@ -42,8 +42,8 @@ mod system {
             CryptUnprotectData(&input, None, None, None, None, CRYPTPROTECT_UI_FORBIDDEN, &mut output)?;
             take(output)
         };
-        let text: Vec<u16> =
-            opened.chunks_exact(2).map(|pair| u16::from_le_bytes([pair[0], pair[1]])).collect();
+        let (pairs, _) = opened.as_chunks();
+        let text: Vec<u16> = pairs.iter().copied().map(u16::from_le_bytes).collect();
         Ok(String::from_utf16(&text)?)
     }
 

@@ -67,7 +67,8 @@ when the bar starts.
 - `styles.css` has the colors for light and dark mode, the text sizes, and the few things
   that Tailwind has no classes for, like the volume sliders. Only the colors and text sizes
   in this file exist: `text-muted` works, `text-red-500` doesn't.
-- `popup-styles.js` has the classes that the popups share, like those of a button.
+- `popup-styles.js` has the classes that the popups share, like those of a button. The bar
+  only uses its focus ring.
 - Write class names in full. Tailwind can't find a name that is put together from parts.
 - Tailwind is imported without CSS layers. Zebar adds its own `normalize.css` to every page
   without a layer, and that would win from everything that is in one.
@@ -378,7 +379,6 @@ other settings alone.
   }
 }
 ```
-
 
 - `http://` and `https://` checks pass on any 2xx status, after following redirects.
   Set `expectedStatus` to a status, or a list like `[200, 401]`, to expect something else.

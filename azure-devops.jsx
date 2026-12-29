@@ -10,7 +10,7 @@ import {
   itemTitle, message, popup, primaryButton, refreshIcon, select, tabButton,
 } from './popup-styles.js';
 import { createSetting } from './settings.js';
-import { createPopup } from './shared.js';
+import { createPopup, formatAge } from './shared.js';
 
 const tabs = [
   { id: 'reviews', label: 'Reviews', empty: 'No pull requests to review.' },
@@ -30,24 +30,13 @@ const manageOption = '_manage'; // Not a valid name for an organization.
 
 const header = `${headerStyle} flex-wrap gap-1.5`;
 
-const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
-
-function formatAge(date) {
-  const minutes = Math.round((new Date(date) - Date.now()) / 60_000);
-  if (minutes > -60) return relativeFormat.format(Math.min(minutes, 0), 'minute');
-  if (minutes > -60 * 24) return relativeFormat.format(Math.round(minutes / 60), 'hour');
-  return relativeFormat.format(Math.round(minutes / 60 / 24), 'day');
-}
-
-function describeVote(vote) {
-  return {
-    10: 'you approved',
-    5: 'you approved with suggestions',
-    0: 'waiting for your vote',
-    [-5]: 'you wait for the author',
-    [-10]: 'you rejected',
-  }[vote];
-}
+const myVotes = {
+  10: 'you approved',
+  5: 'you approved with suggestions',
+  0: 'waiting for your vote',
+  [-5]: 'you wait for the author',
+  [-10]: 'you rejected',
+};
 
 function describeVotes(votes) {
   if (votes.includes(-10)) return 'rejected';
@@ -57,10 +46,9 @@ function describeVotes(votes) {
 }
 
 function getStatus(item, tab) {
-  if (item.kind !== 'pull') return item.status;
-  if (item.status !== 'active') return item.status;
+  if (item.kind !== 'pull' || item.status !== 'active') return item.status;
   if (item.draft) return 'draft';
-  if (tab === 'reviews') return describeVote(item.vote);
+  if (tab === 'reviews') return myVotes[item.vote];
   return item.conflicts ? 'merge conflicts' : describeVotes(item.votes);
 }
 
@@ -216,7 +204,7 @@ function AzureDevops() {
   const selected = () => organizations().filter(({ name }) => !organization() || name === organization());
 
   const getLabel = ({ id, label }) => {
-    const count = { reviews: 'reviews', approvals: 'approvals' }[id] ? countWaiting(selected(), id) : 0;
+    const count = ['reviews', 'approvals'].includes(id) ? countWaiting(selected(), id) : 0;
     return count ? `${label} (${count})` : label;
   };
 

@@ -35,6 +35,15 @@ export function createShared(key, load) {
   return [state, refresh];
 }
 
+const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
+
+export function formatAge(date) {
+  const minutes = Math.round((new Date(date) - Date.now()) / 60_000);
+  if (minutes > -60) return relativeFormat.format(Math.min(minutes, 0), 'minute');
+  if (minutes > -60 * 24) return relativeFormat.format(Math.round(minutes / 60), 'hour');
+  return relativeFormat.format(Math.round(minutes / 60 / 24), 'day');
+}
+
 // Close this popup on Escape or when it loses focus. Returns a function to close it.
 export function createPopup(beforeClose) {
   let widget;

@@ -93,8 +93,7 @@ fn get(client: &Client, token: &str, url: &str) -> std::result::Result<Page, u16
         let page = url.query_pairs().find(|(key, _)| key == "page")?.1.parse().ok();
         page
     });
-    let threads: Vec<Value> =
-        response.text().ok().and_then(|text| serde_json::from_str(&text).ok()).ok_or(0u16)?;
+    let threads: Vec<Value> = response.json().map_err(|_| 0u16)?;
     Ok(Page { items: threads.iter().map(describe).collect(), next, last })
 }
 

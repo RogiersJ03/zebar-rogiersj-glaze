@@ -7,7 +7,7 @@ import {
   itemTitle, message, popup, primaryButton, refreshIcon, tabButton,
 } from './popup-styles.js';
 import { createSetting } from './settings.js';
-import { createPopup } from './shared.js';
+import { createPopup, formatAge } from './shared.js';
 
 const newTokenUrl = 'https://github.com/settings/tokens/new?scopes=notifications&description=zebar-github-notifications-only';
 
@@ -18,19 +18,6 @@ const typeIcons = {
   Discussion: 'nf-oct-comment_discussion',
   Commit: 'nf-oct-git_commit',
 };
-
-const relativeFormat = new Intl.RelativeTimeFormat(undefined, { numeric: 'auto', style: 'narrow' });
-
-function formatAge(date) {
-  const minutes = Math.round((new Date(date) - Date.now()) / 60_000);
-  if (minutes > -60) return relativeFormat.format(Math.min(minutes, 0), 'minute');
-  if (minutes > -60 * 24) return relativeFormat.format(Math.round(minutes / 60), 'hour');
-  return relativeFormat.format(Math.round(minutes / 60 / 24), 'day');
-}
-
-function formatReason(reason) {
-  return reason.replaceAll('_', ' ');
-}
 
 function TokenForm(props) {
   const [error, setError] = createSignal('');
@@ -153,10 +140,14 @@ function Notifications() {
     else void retryUnread();
   }
 
-  function refresh() {
-    void retryUnread(); // Also updates the badge in the bar.
+  function reloadAll() {
     if (tab() === 'all') void refreshAll();
     else setAllPages({}); // Fetched again when the tab is opened.
+  }
+
+  function refresh() {
+    void retryUnread(); // Also updates the badge in the bar.
+    reloadAll();
   }
 
   function handleTokenSaved() {
@@ -176,10 +167,7 @@ function Notifications() {
     }
   }
 
-  createEffect(on(pageSize, () => {
-    if (tab() === 'all') void refreshAll();
-    else setAllPages({});
-  }, { defer: true }));
+  createEffect(on(pageSize, reloadAll, { defer: true }));
 
   onMount(() => {
     // The bar already fetched the list, unless something went wrong.
@@ -241,7 +229,7 @@ function Notifications() {
                   >
                     <i class={`nf ${typeIcons[item.type] ?? 'nf-oct-bell'} ${itemIcon} ${item.unread ? 'text-accent' : ''}`} aria-hidden="true"></i>
                     <span class={`${itemTitle} ${item.unread ? 'font-semibold' : ''}`}>{item.title}</span>
-                    <span class={details}>{item.repo} · {formatReason(item.reason)}</span>
+                    <span class={details}>{item.repo} · {item.reason.replaceAll('_', ' ')}</span>
                     <span class="text-xs text-muted">{formatAge(item.updatedAt)}</span>
                     <Show when={item.unread}><span class="sr-only">Unread</span></Show>
                   </button>

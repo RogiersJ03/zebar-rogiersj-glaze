@@ -4,8 +4,8 @@ import { render } from 'solid-js/web';
 import { currentWidget } from 'zebar';
 import { stopHelper } from './helper.js';
 import {
-  art as artUrls, createTitleSetting, formatTime, getPosition, getVolumeIcon, mediaError, mediaState as state,
-  sendMedia as send, watchMedia,
+  art as artUrls, createTitleSetting, formatTime, getPosition, getVolumeIcon, mediaError, mediaState as state, sendMedia,
+  watchMedia,
 } from './media.js';
 import {
   button, details, flexiblePopup, footer, message, plainButton, primaryButton, select,
@@ -102,7 +102,7 @@ function VolumeControls(props) {
 
 function MediaCard(props) {
   const item = () => props.item;
-  const control = type => props.send({ type, id: item().id });
+  const control = type => sendMedia({ type, id: item().id });
 
   return (
     <li class="grid min-w-0 grid-cols-[48px_minmax(0,1fr)_auto] items-center gap-x-2.5 gap-y-1">
@@ -139,7 +139,7 @@ function MediaCard(props) {
             value={Math.floor(getPosition(item(), props.now))}
             disabled={!item().canSeek}
             format={value => `${formatTime(value)} / ${formatTime(item().duration)}`}
-            onChange={position => props.send({ type: 'seek', id: item().id, position })}
+            onChange={position => sendMedia({ type: 'seek', id: item().id, position })}
           />
         </div>
       </Show>
@@ -160,7 +160,7 @@ function AppRow(props) {
             class={`${select} w-42.5 text-xs text-muted`}
             aria-label={`Output of ${app().name}`}
             title="Output"
-            onChange={event => props.send({ type: 'appOutput', id: app().id, output: event.currentTarget.value || null })}
+            onChange={event => sendMedia({ type: 'appOutput', id: app().id, output: event.currentTarget.value || null })}
           >
             <option value="" selected={!app().output}>System default</option>
             <Index each={props.outputs}>{output => (
@@ -174,8 +174,8 @@ function AppRow(props) {
         name={app().name}
         volume={app().volume}
         muted={app().muted}
-        onVolume={volume => props.send({ type: 'appVolume', id: app().id, volume })}
-        onMute={muted => props.send({ type: 'appMute', id: app().id, muted })}
+        onVolume={volume => sendMedia({ type: 'appVolume', id: app().id, volume })}
+        onMute={muted => sendMedia({ type: 'appMute', id: app().id, muted })}
       />
     </li>
   );
@@ -193,7 +193,7 @@ function OutputRow(props) {
           class={`${output().isDefault ? primaryButton : `${button} text-muted`} flex-none`}
           aria-pressed={output().isDefault}
           aria-label={`Use ${output().name} as the default output`}
-          onClick={() => !output().isDefault && props.send({ type: 'defaultOutput', id: output().id })}
+          onClick={() => !output().isDefault && sendMedia({ type: 'defaultOutput', id: output().id })}
         >
           {output().isDefault ? 'Default' : 'Set default'}
         </button>
@@ -202,8 +202,8 @@ function OutputRow(props) {
         name={output().name}
         volume={output().volume}
         muted={output().muted}
-        onVolume={volume => props.send({ type: 'outputVolume', id: output().id, volume })}
-        onMute={muted => props.send({ type: 'outputMute', id: output().id, muted })}
+        onVolume={volume => sendMedia({ type: 'outputVolume', id: output().id, volume })}
+        onMute={muted => sendMedia({ type: 'outputMute', id: output().id, muted })}
       />
     </li>
   );
@@ -278,21 +278,21 @@ function MediaPopup() {
               </button>
             </div>
             <Show when={state().media.length > 0} fallback={<p class={message}>Nothing is playing.</p>}>
-              <Rows items={state().media} rowHeight={mediaRowHeight}>{item => <MediaCard item={item()} art={artUrls()[item().art]} now={now()} send={send} />}</Rows>
+              <Rows items={state().media} rowHeight={mediaRowHeight}>{item => <MediaCard item={item()} art={artUrls()[item().art]} now={now()} />}</Rows>
             </Show>
           </section>
           <Show when={state().apps}>
             <section class={section}>
               <h1 class={`${sectionHeading} mb-1.5`}>Apps</h1>
               <Show when={state().apps.length > 0} fallback={<p class={message}>No app is using audio.</p>}>
-                <Rows items={state().apps} rowHeight={rowHeight}>{app => <AppRow app={app()} outputs={state().outputs} send={send} />}</Rows>
+                <Rows items={state().apps} rowHeight={rowHeight}>{app => <AppRow app={app()} outputs={state().outputs} />}</Rows>
               </Show>
             </section>
           </Show>
           <section class={section}>
             <h1 class={`${sectionHeading} mb-1.5`}>Outputs</h1>
             <Show when={state().outputs.length > 0} fallback={<p class={message}>No audio output is connected.</p>}>
-              <Rows items={state().outputs} rowHeight={rowHeight}>{output => <OutputRow output={output()} send={send} />}</Rows>
+              <Rows items={state().outputs} rowHeight={rowHeight}>{output => <OutputRow output={output()} />}</Rows>
             </Show>
           </section>
         </Show>

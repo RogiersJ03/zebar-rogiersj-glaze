@@ -1,7 +1,7 @@
-import { createMemo, createSignal, For, onCleanup, onMount } from 'solid-js';
+import { createMemo, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
-import { currentWidget } from 'zebar';
 import { buttonGroup, calendarPopup, plainButton } from './popup-styles.js';
+import { createPopup } from './shared.js';
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
 const weekdayFormat = new Intl.DateTimeFormat(undefined, { weekday: 'short' });
@@ -24,8 +24,7 @@ function Calendar() {
   const [today, setToday] = createSignal(new Date());
   const [month, setMonth] = createSignal(today());
   const weeks = createMemo(() => monthRows(month()));
-  let widget;
-  let closing = false;
+  const closePopup = createPopup();
 
   function moveMonth(step) {
     setMonth(date => new Date(date.getFullYear(), date.getMonth() + step, 1));
@@ -36,26 +35,6 @@ function Calendar() {
     setToday(now);
     setMonth(now);
   }
-
-  function closeCalendar() {
-    if (closing) return;
-    closing = true;
-    void widget.close().catch(error => {
-      closing = false;
-      console.error('Could not close the calendar.', error);
-    });
-  }
-
-  onMount(() => {
-    widget = currentWidget();
-    const handleKey = event => {
-      if (event.key === 'Escape') closeCalendar();
-    };
-    window.addEventListener('keydown', handleKey);
-    onCleanup(() => window.removeEventListener('keydown', handleKey));
-    void widget.tauriWindow.listen('tauri://blur', closeCalendar)
-      .catch(error => console.error('Could not watch calendar focus.', error));
-  });
 
   return (
     <main class={calendarPopup} aria-labelledby="calendar-month">
@@ -95,7 +74,7 @@ function Calendar() {
 
       <footer class="flex items-center justify-between border-t border-border pt-[3px]">
         <button type="button" class={button} onClick={showToday}>Today</button>
-        <button type="button" class={button} onClick={closeCalendar}>Close</button>
+        <button type="button" class={button} onClick={closePopup}>Close</button>
       </footer>
     </main>
   );
