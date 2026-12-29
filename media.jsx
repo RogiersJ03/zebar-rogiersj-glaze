@@ -233,9 +233,13 @@ function fitWindow(popup) {
   const { tauriWindow } = currentWidget();
   // Stay on small screens: 44px is the "offsetY" in zpack.json, and 8px is a margin.
   popup.style.setProperty('--available-height', `${window.screen.availHeight - 52}px`);
+  // One at a time: Tauri can finish calls out of order, which would leave the window at
+  // the height of "Loading…".
+  let resizing = Promise.resolve();
   const observer = new ResizeObserver(() => {
     const height = Math.ceil(popup.getBoundingClientRect().height);
-    void tauriWindow.setSize(new LogicalSize(window.innerWidth, height))
+    resizing = resizing
+      .then(() => tauriWindow.setSize(new LogicalSize(window.innerWidth, height)))
       .catch(error => console.error('Could not resize the popup.', error));
   });
   observer.observe(popup);
