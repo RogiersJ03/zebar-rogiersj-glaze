@@ -80,6 +80,8 @@ jobs:
           $files = @($pack.widgets.htmlPath) + @($pack.previewImages) + 'bin/bar-helper.exe'
           $missing = $files | Where-Object { -not (Test-Path $_) }
           if ($missing) { Write-Output "::error::Missing: $($missing -join ', ')"; exit 1 }
+          # The marketplace refuses more.
+          if (@($pack.previewImages).Count -gt 6) { Write-Output '::error::At most 6 preview images are allowed.'; exit 1 }
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
