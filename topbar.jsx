@@ -19,7 +19,11 @@ const badge = 'min-w-2 rounded-[9px] px-[5px] py-px text-center text-sm leading-
 const smallButton = `grid min-h-5.5 min-w-5.5 cursor-pointer place-items-center rounded-sm ${focusRing}`;
 const smallHover = 'hover:bg-current/14';
 const modeButton = 'cursor-pointer rounded-xs bg-mode px-2 py-1 leading-none text-on-mode';
-const stat = 'mr-5 flex items-center gap-[3px] whitespace-nowrap';
+// The parts on the right would cover the icons next to the clock on a narrow bar. So below
+// 1700px they move closer together, and below 1530px the network speed is only in the tooltip,
+// which leaves enough space for the normal gap.
+const statGap = 'mr-5 min-[1530px]:max-[1700px]:mr-2.5';
+const stat = `${statGap} flex items-center gap-[3px] whitespace-nowrap`;
 const statIcon = 'w-[15px] text-[15px]';
 const statValue = 'w-[4ch] flex-none tabular-nums';
 
@@ -104,6 +108,10 @@ function formatNetworkRate(bytesPerSecond) {
   if (mbps >= 1000) return `${(mbps / 1000).toFixed(1)} Gbps`;
   if (mbps >= 1 || mbps === 0) return `${mbps.toFixed(1)} Mbps`;
   return `${Math.round(mbps * 1000)} kbps`;
+}
+
+function getNetworkSpeed({ traffic }) {
+  return `Download ${formatNetworkRate(traffic?.received?.bytes)}\nUpload ${formatNetworkRate(traffic?.transmitted?.bytes)}`;
 }
 
 function getNetworkDetails({ defaultInterface, defaultGateway, interfaces = [] }) {
@@ -548,11 +556,11 @@ function App() {
 
         {network() && (
           <div
-            class="mr-5 grid grid-cols-[15px_auto] items-center gap-1.5 whitespace-nowrap tabular-nums"
-            title={[internetProblems[internet()], getNetworkDetails(network())].filter(Boolean).join('\n\n')}
+            class={`${statGap} grid grid-cols-[15px_auto] items-center gap-1.5 whitespace-nowrap tabular-nums max-[1530px]:gap-0`}
+            title={[internetProblems[internet()], getNetworkSpeed(network()), getNetworkDetails(network())].filter(Boolean).join('\n\n')}
           >
             <i class={`nf ${getNetworkIcon(network())} text-[15px] ${internetProblems[internet()] ? 'text-danger' : 'text-icon'}`}></i>
-            <div class="grid grid-flow-col gap-x-1">
+            <div class="grid grid-flow-col gap-x-1 max-[1530px]:hidden">
               <span class="grid grid-cols-[2ch_10ch] gap-x-[0.5ch]">
                 <span class="text-icon">DL</span>
                 <span>{formatNetworkRate(network().traffic?.received?.bytes)}</span>

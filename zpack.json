@@ -4,7 +4,14 @@
   "version": "1.0.0",
   "description": "Top bar for GlazeWM with media and audio controls, GitHub notifications, Azure DevOps, health checks and a calendar. Only tested on Windows.",
   "tags": ["topbar", "glazewm", "windows", "media", "audio", "github", "azure-devops", "calendar"],
-  "previewImages": ["./resources/preview-image-1.png"],
+  "previewImages": [
+    "./resources/preview-1-overview.png",
+    "./resources/preview-2-media.png",
+    "./resources/preview-3-github.png",
+    "./resources/preview-4-azure-devops.png",
+    "./resources/preview-5-health.png",
+    "./resources/preview-6-calendar.png"
+  ],
   "repositoryUrl": "https://github.com/RogiersJ03/zebar-rogiersj-glaze",
   "widgets": [
     {

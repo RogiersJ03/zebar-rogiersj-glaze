@@ -4,7 +4,7 @@ A top bar for [Zebar](https://github.com/glzr-io/zebar) and
 [GlazeWM](https://github.com/glzr-io/glazewm), with media and audio controls, GitHub
 notifications, Azure DevOps, health checks and a calendar.
 
-![The bar with the GitHub popup open](resources/preview-image-1.png)
+![The bar with the media popup open](resources/preview-1-overview.png)
 
 > [!IMPORTANT]
 > This pack is made for Windows, macOS and Linux, but **only Windows is tested**. The macOS
@@ -16,7 +16,8 @@ Click the clock to open the calendar, the GitHub icon to see your notifications,
 DevOps icon to see your pull requests and work items, or the music icon to control media and
 audio. The battery indicator changes color below 20%, and the network icon when there is
 [no internet](#internet-connection). What the bar shows, and how often it refreshes, is in
-[one settings file](#settings).
+[one settings file](#settings). On a bar narrower than 1530px, the network speed is only in the
+tooltip of the network icon.
 
 ## Install
 
