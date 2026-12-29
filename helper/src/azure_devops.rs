@@ -9,12 +9,11 @@ use std::time::Duration;
 
 use reqwest::blocking::Client;
 use reqwest::header::ACCEPT;
-use serde::{Deserialize, Serialize};
+use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{config, files, net, secrets, text, Result};
+use crate::{config, net, secrets, text, Result};
 
-const TOKENS: &str = "zebar-azure-devops.json";
 const API: &str = "https://dev.azure.com";
 const RELEASE_API: &str = "https://vsrm.dev.azure.com";
 const VERSION: &str = "api-version=7.1";
@@ -52,26 +51,18 @@ pub enum Filter {
     All,
 }
 
-#[derive(Default, Deserialize, Serialize)]
-struct Config {
-    #[serde(default)]
-    organizations: Vec<Saved>,
-}
-
-#[derive(Clone, Deserialize, Serialize)]
-#[serde(rename_all = "camelCase")]
-struct Saved {
-    name: String,
-    user_id: String,
-    token: String,
-}
-
 struct Organization {
     name: String,
     user_id: String,
     token: String,
     projects: Vec<Project>,
     error: Option<&'static str>,
+}
+
+impl Organization {
+    fn new(name: String, token: String, error: Option<&'static str>) -> Self {
+        Self { name, user_id: String::new(), token, projects: Vec::new(), error }
+    }
 }
 
 struct Project {
@@ -122,27 +113,26 @@ impl Request {
 }
 
 pub fn run(action: Action) -> Result<Value> {
-    let saved = match files::read(&files::token_path(TOKENS)?)? {
-        Some(text) => serde_json::from_str::<Config>(&text)?.organizations,
-        None => Vec::new(),
-    };
+    config::reload();
+    let settings = config::settings();
+    let names = settings["azureDevops"]["organizations"].as_array().into_iter().flatten().map(text);
     // Redirects aren't followed: a rejected token is redirected to a sign-in page.
     let client = net::client(Duration::from_secs(20)).build()?;
     match action {
-        Action::Save { organization, token } => save(&client, saved, &organization, &token),
+        Action::Save { organization, token } => save(&client, names, &organization, &token),
         Action::Remove { organization: name } => {
-            let organizations: Vec<_> =
-                saved.into_iter().filter(|saved| !saved.name.eq_ignore_ascii_case(&name)).collect();
-            write_config(organizations)?;
-            secrets::forget(&account(&name));
-            Ok(json!({ "saved": true }))
+            if secrets::remove(&account(&name)).is_err() {
+                return Ok(json!({ "error": "no-store" }));
+            }
+            let is_other = |other: &Value| !text(other).eq_ignore_ascii_case(&name);
+            Ok(change_names(|names| names.retain(is_other)))
         }
-        Action::Badge => Ok(badge(&client, connect(&client, saved, ""))),
+        Action::Badge => Ok(badge(&client, connect(&client, names, ""))),
         Action::List { organization, tab, filter, page } => {
             if !(1..=1000).contains(&page) {
                 return Err("That page does not exist.".into());
             }
-            let organizations = connect(&client, saved, &organization);
+            let organizations = connect(&client, names, &organization);
             Ok(list(&client, organizations, tab, filter == Filter::All, page))
         }
     }
@@ -152,9 +142,19 @@ fn account(organization: &str) -> String {
     format!("azure-devops-{}", organization.to_lowercase())
 }
 
-fn write_config(organizations: Vec<Saved>) -> Result<()> {
-    let text = serde_json::to_string_pretty(&Config { organizations })?;
-    files::write(&files::token_path(TOKENS)?, &text)
+/// Changes the names of the organizations in the settings. Their tokens aren't in there.
+fn change_names(change: impl FnOnce(&mut Vec<Value>)) -> Value {
+    let result = config::change(|file| {
+        let devops = file.entry("azureDevops").or_insert_with(|| json!({}));
+        let devops = devops.as_object_mut().ok_or("The Azure DevOps settings are not valid.")?;
+        let names = devops.entry("organizations").or_insert_with(|| json!([]));
+        change(names.as_array_mut().ok_or("The organizations are not a list.")?);
+        Ok(())
+    });
+    match result {
+        Ok(()) => json!({ "saved": true }),
+        Err(_) => json!({ "error": "bad-settings" }),
+    }
 }
 
 fn is_name(name: &str) -> bool {
@@ -163,89 +163,93 @@ fn is_name(name: &str) -> bool {
         && name.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
 }
 
-fn save(client: &Client, mut saved: Vec<Saved>, name: &str, token: &str) -> Result<Value> {
+fn save(
+    client: &Client,
+    mut names: impl Iterator<Item = String>,
+    name: &str,
+    token: &str,
+) -> Result<Value> {
     if !is_name(name) {
         return Ok(json!({ "error": "no-organization" }));
     }
-    let organizations = [Organization {
-        name: name.to_string(),
-        user_id: String::new(),
-        token: token.to_string(),
-        projects: Vec::new(),
-        error: None,
-    }];
-    let mut requests = [
-        Request::new(0, format!("{API}/{name}/_apis/connectionData"), Kind::Other),
-        Request::new(0, format!("{API}/{name}/_apis/projects?$top=1&{VERSION}"), Kind::Other),
-    ];
-    send(client, &organizations, &mut requests);
-    let [user, projects] = &requests;
-    // Organizations with public projects accept a wrong token, as an anonymous user.
-    let user_id = user.json["authenticatedUser"]["id"].as_str().filter(|id| *id != ANONYMOUS_ID);
-    let error = match (user.status, user_id, projects.status) {
-        (404, ..) => Some("no-organization"),
-        (0 | 429.., ..) => Some("unavailable"),
-        (_, None, _) => Some("bad-token"),
-        (_, _, 200) => None,
-        (_, _, 203 | 302 | 401 | 403) => Some("forbidden"),
-        _ => Some("unavailable"),
-    };
-    if let Some(error) = error {
+    let mut organizations = [Organization::new(name.to_string(), token.to_string(), None)];
+    find_projects(client, &mut organizations);
+    if let Some(error) = organizations[0].error {
         return Ok(json!({ "error": error }));
     }
-    let entry = Saved {
-        name: name.to_string(),
-        user_id: user_id.unwrap_or_default().to_string(),
-        token: secrets::seal(&account(name), token)?,
-    };
-    // Keeps its place in the list when only the token changes.
-    match saved.iter_mut().find(|saved| saved.name.eq_ignore_ascii_case(name)) {
-        Some(saved) => *saved = entry,
-        None => saved.push(entry),
-    }
-    write_config(saved)?;
-    Ok(json!({ "saved": true }))
-}
-
-/// Opens the tokens and finds the projects of each organization, or what went wrong.
-fn connect(client: &Client, saved: Vec<Saved>, name: &str) -> Vec<Organization> {
-    let mut organizations: Vec<_> = saved
-        .into_iter()
-        .filter(|saved| name.is_empty() || saved.name.eq_ignore_ascii_case(name))
-        .map(|saved| {
-            let token = secrets::open(&account(&saved.name), &saved.token);
-            Organization {
-                error: token.is_err().then_some("bad-token"),
-                token: token.unwrap_or_default(),
-                name: saved.name,
-                user_id: saved.user_id,
-                projects: Vec::new(),
-            }
-        })
-        .collect();
-    let mut requests: Vec<_> = connected(&organizations)
-        .map(|(index, Organization { name, .. })| {
-            let url =
-                format!("{API}/{name}/_apis/projects?stateFilter=wellFormed&$top=1000&{VERSION}");
-            Request::new(index, url, Kind::Other)
-        })
-        .collect();
-    send(client, &organizations, &mut requests);
-    for request in requests {
-        let organization = &mut organizations[request.organization];
-        match request.status {
-            200 => {
-                organization.projects = request
-                    .values()
-                    .map(|project| Project { id: text(&project["id"]), name: text(&project["name"]) })
-                    .collect()
-            }
-            203 | 302 | 401 | 403 => organization.error = Some("bad-token"),
-            404 => organization.error = Some("no-organization"),
-            _ => organization.error = Some("unavailable"),
+    // First the settings: a token without its organization could not be removed again.
+    if !names.any(|other| other.eq_ignore_ascii_case(name)) {
+        let result = change_names(|names| names.push(name.into()));
+        if !result["error"].is_null() {
+            return Ok(result);
         }
     }
+    Ok(match secrets::save(&account(name), token) {
+        Ok(()) => json!({ "saved": true }),
+        Err(_) => json!({ "error": "no-store" }),
+    })
+}
+
+/// Reads the tokens and the projects of the organizations, or only of the one with `name`.
+fn connect(
+    client: &Client,
+    names: impl Iterator<Item = String>,
+    name: &str,
+) -> Vec<Organization> {
+    let mut organizations: Vec<_> = names
+        .filter(|other| name.is_empty() || other.eq_ignore_ascii_case(name))
+        .map(|name| {
+            // The settings can have anything, and the name becomes part of an address.
+            if !is_name(&name) {
+                return Organization::new(name, String::new(), Some("no-organization"));
+            }
+            match secrets::read(&account(&name)) {
+                Ok(Some(token)) => Organization::new(name, token, None),
+                Ok(None) => Organization::new(name, String::new(), Some("no-token")),
+                Err(_) => Organization::new(name, String::new(), Some("no-store")),
+            }
+        })
+        .collect();
+    find_projects(client, &mut organizations);
     organizations
+}
+
+/// Finds the user and the projects of each organization, or what went wrong.
+fn find_projects(client: &Client, organizations: &mut [Organization]) {
+    let mut requests: Vec<_> = connected(organizations)
+        .flat_map(|(index, Organization { name, .. })| {
+            let user = format!("{API}/{name}/_apis/connectionData");
+            let projects =
+                format!("{API}/{name}/_apis/projects?stateFilter=wellFormed&$top=1000&{VERSION}");
+            [user, projects].map(|url| Request::new(index, url, Kind::Other))
+        })
+        .collect();
+    send(client, organizations, &mut requests);
+    for pair in requests.chunks_exact(2) {
+        let (user, projects) = (&pair[0], &pair[1]);
+        let organization = &mut organizations[user.organization];
+        match find_user(user, projects.status) {
+            Ok(id) => organization.user_id = id,
+            Err(error) => organization.error = Some(error),
+        }
+        organization.projects = projects
+            .values()
+            .map(|project| Project { id: text(&project["id"]), name: text(&project["name"]) })
+            .collect();
+    }
+}
+
+fn find_user(user: &Request, projects: u16) -> std::result::Result<String, &'static str> {
+    // Organizations with public projects accept a wrong token, as an anonymous user.
+    let id = user.json["authenticatedUser"]["id"].as_str().filter(|id| *id != ANONYMOUS_ID);
+    match (user.status, id, projects) {
+        (404, ..) => Err("no-organization"),
+        (0 | 429.., ..) => Err("unavailable"),
+        (_, None, _) => Err("bad-token"),
+        (_, Some(id), 200) => Ok(id.to_string()),
+        (_, _, 203 | 302 | 401 | 403) => Err("forbidden"),
+        _ => Err("unavailable"),
+    }
 }
 
 fn connected(organizations: &[Organization]) -> impl Iterator<Item = (usize, &Organization)> {
@@ -598,6 +602,26 @@ fn describe(request: &Request, organization: &Organization, value: &Value) -> Va
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn finds_the_user_or_what_went_wrong() {
+        for (status, id, projects, expected) in [
+            (200, "me", 200, Ok("me".to_string())),
+            (200, "me", 401, Err("forbidden")),
+            (200, "me", 0, Err("unavailable")),
+            (200, ANONYMOUS_ID, 200, Err("bad-token")),
+            (302, "", 302, Err("bad-token")),
+            (404, "", 404, Err("no-organization")),
+            (0, "", 0, Err("unavailable")),
+        ] {
+            let mut user = Request::new(0, String::new(), Kind::Other);
+            user.status = status;
+            if !id.is_empty() {
+                user.json = json!({ "authenticatedUser": { "id": id } });
+            }
+            assert_eq!(find_user(&user, projects), expected);
+        }
+    }
 
     fn with_status(status: u16) -> Request {
         Request { status, ..Request::new(0, String::new(), Kind::Pull) }

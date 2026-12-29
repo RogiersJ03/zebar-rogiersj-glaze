@@ -7,6 +7,7 @@ description = "Does everything for the widgets of the Zebar pack that a web page
 
 [dependencies]
 base64 = "0.22"
+keyring = "4.2"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "http2", "json", "native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = { version = "1", features = ["preserve_order"] }
@@ -29,7 +30,6 @@ features = [
   "Win32_NetworkManagement_IpHelper",
   "Win32_Networking_WinSock",
   "Win32_Storage_FileSystem",
-  "Win32_Security_Cryptography",
   "Win32_System_Com",
   "Win32_System_Com_StructuredStorage",
   "Win32_System_Diagnostics_ToolHelp",
@@ -45,7 +45,6 @@ features = [
 
 [target.'cfg(target_os = "macos")'.dependencies]
 core-foundation = "0.10"
-security-framework = "3"
 
 [profile.release]
 lto = true

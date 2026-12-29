@@ -323,6 +323,7 @@ mod tests {
             (r#"{ "github": { "intervalSeconds": 1 } }"#, "github.intervalSeconds must be at least 10."),
             (r#"{ "github": { "intervalSeconds": "60" } }"#, "github.intervalSeconds must be a whole number."),
             (r#"{ "github": { "intervalSeconds": 60.5 } }"#, "github.intervalSeconds must be a whole number."),
+            (r#"{ "azureDevops": { "organizations": [5] } }"#, "azureDevops.organizations[0] must be a text like \"…\"."),
             (r#"{ "popups": { "itemsPerPage": 51 } }"#, "popups.itemsPerPage must be at most 50."),
             (r#"{ "bar": { "show": { "cpu": "no" } } }"#, "bar.show.cpu must be true or false."),
             (r#"{ "health": { "checks": [{ "name": "a" }] } }"#, "health.checks[0].url is missing."),

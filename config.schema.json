@@ -87,6 +87,12 @@
           "minimum": 10,
           "maximum": 86400,
           "default": 120
+        },
+        "organizations": {
+          "description": "The names of the organizations. The popup changes this list too, and saves their tokens in the password store of the system.",
+          "type": "array",
+          "default": [],
+          "items": { "type": "string" }
         }
       }
     },

@@ -100,6 +100,7 @@ that worked. Click the icon to open the file. A setting that you leave out has i
 | `popups.itemsPerPage` | `8` | Items per page in the GitHub and Azure DevOps popups, at most 50 |
 | `github.intervalSeconds` | `60` | Time between two refreshes, at least 10 |
 | `azureDevops.intervalSeconds` | `120` | Time between two refreshes, at least 10 |
+| `azureDevops.organizations` | `[]` | The names of your [organizations](#add-an-organization). The popup changes this list too |
 | `network.intervalSeconds` | `1` | Time between two measurements of the network speed |
 | `internet.intervalSeconds` | `15` | Time between two [internet checks](#internet-connection), at least 2 |
 | `internet.offlineIntervalSeconds` | `5` | The same while there is no internet, at least 2 |
@@ -111,8 +112,27 @@ that worked. Click the icon to open the file. A setting that you leave out has i
 `$schema` line in the settings file lets editors like VS Code suggest and explain settings.
 Comments aren't supported.
 
-The tokens for GitHub and Azure DevOps aren't in this file. They stay encrypted in files of
-their own, so you can share or back up your settings safely.
+The tokens for GitHub and Azure DevOps aren't in this file, but in the
+[password store](#tokens) of your system, so you can share or back up your settings safely.
+
+## Tokens
+
+The helper keeps the tokens in the password store of the system, with the
+[`keyring`](https://crates.io/crates/keyring) library (`helper/src/secrets.rs`):
+
+| System | Password store | To see or remove them |
+| --- | --- | --- |
+| Windows | Credential Manager | Control Panel > Credential Manager > Windows Credentials > Generic Credentials |
+| macOS | Keychain | Keychain Access |
+| Linux | The keyring: GNOME Keyring, KWallet, or another one with the Secret Service API | Seahorse or KWalletManager |
+
+Look for `zebar-widget`. The accounts are `github`, and `azure-devops-` with the name of the
+organization. Programs that run under your account may be able to read the tokens, so give
+them only the permissions below and an expiration date.
+
+Without a password store, for example on Linux without a keyring, tokens can't be saved. The
+helper never saves them in a file instead. macOS may ask for permission again after building
+the helper, because it isn't signed.
 
 ## Platform support
 
@@ -130,8 +150,8 @@ their own, so you can share or back up your settings safely.
 **To do, super high priority: macOS and Linux support**
 
 - [ ] Test GitHub, Azure DevOps, the health checks and opening links on macOS and Linux.
-- [ ] Test saving the tokens in the keychain of macOS, and in the keyring of Linux with
-      `secret-tool` (`libsecret-tools`).
+- [ ] Test saving the [tokens](#tokens) on macOS and Linux. `cargo test` tries the real
+      password store.
 - [ ] Test the whole bar on macOS and Linux.
 - [ ] Test media and audio on macOS, with the [checklist](#macos).
 - [ ] Test the internet check on macOS and Linux. It uses the same code on every system.
@@ -308,11 +328,10 @@ tokens. If your organization uses SAML single sign-on, also choose
 Click the GitHub icon in the bar. Without a token, the popup asks for one: paste it
 and click Save. "Create token" there opens the page from step 1.
 
-The token is saved in `%USERPROFILE%\.glzr\zebar-github-notifications-token.txt`,
-outside this repository. Windows encrypts it for your account on this PC.
+The token is saved in the [password store](#tokens) of your system.
 
 If the token expires or is rejected, the icon shows a `!` and the popup asks for a
-new one. To remove the token, delete that file and revoke the token on GitHub.
+new one. To remove the token, delete it there and revoke it on GitHub.
 
 ## Azure DevOps
 
@@ -342,10 +361,10 @@ organizations…" in the list of organizations.
    - Build and Release, only if you want to see approvals
 3. Create the token, paste it in the popup and click Save. The token is tested first.
 
-The tokens are saved in `%USERPROFILE%\.glzr\zebar-azure-devops.json`, outside this
-repository. Windows encrypts them for your account on this PC. If a token expires, the
-icon shows a `!`; the other organizations keep working. After removing an organization,
-also revoke its token in Azure DevOps.
+The tokens are saved in the [password store](#tokens) of your system, and the names of the
+organizations in the [settings](#settings). If a token expires, the icon shows a `!`; the
+other organizations keep working. After removing an organization, also revoke its token in
+Azure DevOps.
 
 ### Limits
 

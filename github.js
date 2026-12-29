@@ -3,6 +3,7 @@ import { createShared } from './shared.js';
 
 export const errorMessages = {
   'no-token': 'Add a GitHub token to see your notifications.',
+  'no-store': 'Could not use the password store of your system.',
   'bad-token': 'GitHub rejected the token. It may have expired.',
   forbidden: 'GitHub refused the request. Check the token\'s "notifications" scope, or try again later.',
   unavailable: 'Could not reach GitHub.',
@@ -21,8 +22,9 @@ export function fetchAllPage(page) {
   return callGithub({ action: 'all', page });
 }
 
-export function saveToken(token) {
-  return callHelper({ github: { action: 'save', token } });
+// Returns an error code, or undefined when it worked.
+export async function saveToken(token) {
+  return (await callHelper({ github: { action: 'save', token } })).error;
 }
 
 export function createUnread() {

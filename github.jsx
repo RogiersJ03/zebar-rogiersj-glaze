@@ -37,7 +37,11 @@ function TokenForm(props) {
     setError('');
     setSaving(true);
     try {
-      await saveToken(token);
+      const code = await saveToken(token);
+      if (code) {
+        setError(errorMessages[code]);
+        return;
+      }
       input.value = '';
       props.onSaved();
     } catch {
@@ -205,10 +209,10 @@ function Notifications() {
         <Show when={view().error && !loading()}>
           <div class={message}>
             <p class="mb-2">{errorMessages[view().error]}</p>
-            <Show when={view().error !== 'unavailable'}>
+            <Show when={!['unavailable', 'no-store'].includes(view().error)}>
               <TokenForm onSaved={handleTokenSaved} onCreate={() => openPage(newTokenUrl)} />
             </Show>
-            <Show when={view().error === 'unavailable' || view().error === 'forbidden'}>
+            <Show when={['unavailable', 'no-store', 'forbidden'].includes(view().error)}>
               <button type="button" class={button} onClick={retry}>Try again</button>
             </Show>
           </div>

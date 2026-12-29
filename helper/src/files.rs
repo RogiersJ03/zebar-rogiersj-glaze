@@ -10,10 +10,6 @@ pub fn home() -> Result<PathBuf> {
     Ok(std::env::home_dir().ok_or("There is no home folder.")?)
 }
 
-/// Where the tokens are.
-pub fn token_path(name: &str) -> Result<PathBuf> {
-    Ok(home()?.join(".glzr").join(name))
-}
 
 /// Returns none when the file doesn't exist.
 pub fn read(path: &Path) -> Result<Option<String>> {

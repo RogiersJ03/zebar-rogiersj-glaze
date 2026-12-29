@@ -8,10 +8,9 @@ use reqwest::Url;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
-use crate::{config, files, net, secrets, Result};
+use crate::{config, net, secrets, Result};
 
 const API: &str = "https://api.github.com/notifications";
-const TOKEN: &str = "zebar-github-notifications-token.txt";
 const ACCOUNT: &str = "github";
 
 #[derive(Deserialize)]
@@ -29,18 +28,22 @@ struct Page {
 }
 
 pub fn run(action: Action) -> Result<Value> {
-    let path = files::token_path(TOKEN)?;
     if let Action::Save { token } = &action {
-        files::write(&path, &secrets::seal(ACCOUNT, token)?)?;
-        return Ok(json!({ "saved": true }));
+        return Ok(match secrets::save(ACCOUNT, token) {
+            Ok(()) => json!({ "saved": true }),
+            Err(_) => json!({ "error": "no-store" }),
+        });
     }
 
-    let Some(sealed) = files::read(&path)? else { return Ok(json!({ "error": "no-token" })) };
+    let token = match secrets::read(ACCOUNT) {
+        Ok(Some(token)) => token,
+        Ok(None) => return Ok(json!({ "error": "no-token" })),
+        Err(_) => return Ok(json!({ "error": "no-store" })),
+    };
     // Anything else can't be sent in a header.
-    let token = secrets::open(ACCOUNT, &sealed).ok().filter(|token| {
-        !token.is_empty() && token.chars().all(|letter| letter.is_ascii_graphic())
-    });
-    let Some(token) = token else { return Ok(json!({ "error": "bad-token" })) };
+    if token.is_empty() || !token.chars().all(|letter| letter.is_ascii_graphic()) {
+        return Ok(json!({ "error": "bad-token" }));
+    }
     let client = net::client(Duration::from_secs(20)).build()?;
     let result = match action {
         Action::All { page } => all(&client, &token, page),

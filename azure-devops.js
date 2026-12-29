@@ -2,6 +2,9 @@ import { callHelper } from './helper.js';
 import { createShared } from './shared.js';
 
 export const devopsErrors = {
+  'no-token': 'Add a new token for this organization.',
+  'no-store': 'Could not use the password store of your system.',
+  'bad-settings': 'The settings have a mistake. Fix that first.',
   'bad-token': 'The token was rejected. It may have expired.',
   'no-organization': 'This organization was not found.',
   forbidden: 'The token does not have enough permissions.',
