@@ -1,6 +1,6 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { isConnected, notifyHelper, onHelperMessage } from './helper.js';
-import { name as packName } from './zpack.json';
+import { name as packName } from '../zpack.json';
 
 const [mediaState, setMediaState] = createSignal(null);
 // The album art as an address by id, of what is in the state now.

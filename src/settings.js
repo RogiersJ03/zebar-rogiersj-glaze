@@ -1,8 +1,8 @@
 // The settings of `~/.config/zebar/zebar-rogiersj-glaze.json`, which the helper reads.
 import { createMemo, createSignal } from 'solid-js';
-import schema from './config.schema.json';
+import schema from '../config.schema.json';
 import { callHelper, onHelperMessage } from './helper.js';
-import { name as packName } from './zpack.json';
+import { name as packName } from '../zpack.json';
 
 const key = `${packName}/settings`;
 

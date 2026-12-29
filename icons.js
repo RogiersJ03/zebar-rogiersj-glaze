@@ -6,8 +6,8 @@ import { join } from 'node:path';
 import { convert } from 'fontverter';
 import subsetFont from 'subset-font';
 
-const folder = import.meta.dirname;
-const fontPath = join(folder, 'resources/fonts/NerdFontsSymbols.woff2');
+const source = join(import.meta.dirname, 'src');
+const fontPath = join(import.meta.dirname, 'resources/fonts/NerdFontsSymbols.woff2');
 
 function findIcons(sources) {
   return [...new Set(sources.flatMap(source => source.match(/\bnf-[a-z]+-\w+/g) ?? []))].sort();
@@ -73,8 +73,8 @@ export function nerdIcons() {
     async Once(root, { parse }) {
       const rule = root.nodes.find(node => node.selector === '.nf');
       if (!rule) throw new Error('There is no `.nf` rule to add the icons to.');
-      const files = readdirSync(folder).filter(name => /\.jsx?$/.test(name) && name !== 'icons.js');
-      css ??= createIconCss(findIcons(files.map(name => readFileSync(join(folder, name), 'utf8'))));
+      const files = readdirSync(source).filter(name => /\.jsx?$/.test(name));
+      css ??= createIconCss(findIcons(files.map(name => readFileSync(join(source, name), 'utf8'))));
       rule.before(parse(await css, { from: fontPath }));
     },
   };

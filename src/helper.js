@@ -5,7 +5,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createSignal } from 'solid-js';
 import { currentWidget } from 'zebar';
-import { name as packName } from './zpack.json';
+import { name as packName } from '../zpack.json';
 
 const pingInterval = 30_000; // The helper stops when it hears nothing for 150 seconds.
 const longestRetryDelay = 60_000;

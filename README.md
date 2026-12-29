@@ -48,13 +48,13 @@ with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
 `zpack.json`, use "Empty cache & reload configs" in the menu of Zebar's tray icon.
 
 `pnpm build` also builds the helper, for the system that you run it on. That needs
-[Rust](https://rustup.rs), and `libssl-dev` and `pkg-config` on Linux. The helper isn't in
-git, so **run `pnpm build` once after cloning**. `pnpm build:helper` only builds the helper.
+[Rust](https://rustup.rs), and `libssl-dev` and `pkg-config` on Linux. The built files
+aren't in git, so **run `pnpm build` once after cloning**. `pnpm build:helper` only builds the helper.
 
 ## How it works
 
-- **The widgets** are web pages made with SolidJS. Zebar gives them the date, CPU, memory,
-  battery, network traffic, system tray and GlazeWM workspaces.
+- **The widgets** (`src/`) are web pages made with SolidJS. Zebar gives them the date, CPU,
+  memory, battery, network traffic, system tray and GlazeWM workspaces.
 - **The helper** (`helper/`) is a Rust program for everything that a web page can't do or
   shouldn't know, like the tokens. It does media and audio, the internet check, GitHub,
   Azure DevOps, the health checks, and opening links.
@@ -87,7 +87,7 @@ add a part, make a file with an `Action` and a `run`, and add it to `Call` and `
 ### Icons
 
 The icons come from a [Nerd Font](https://www.nerdfonts.com/cheat-sheet) of 1.2 MB. The
-build (`icons.js`) looks for the icon names in the source, and puts only those icons in the
+build (`icons.js`) looks for the icon names in `src/`, and puts only those icons in the
 CSS, which takes a few kB. To use another icon, just write its full name in the source, like
 `nf-md-music_note`. The build stops if the font doesn't have it. Don't put a name together
 from parts, because the build can't find it then.
@@ -229,7 +229,7 @@ Things that it doesn't notice, or gets wrong:
 The music icon shows what is playing. Click it to open the popup, use the button next
 to it to play or pause, or scroll over it to change the volume of the default output.
 "Hide title in bar" in the popup leaves only the icons. The popup is as high as its content.
-How many apps and outputs it shows at once is set at the top of `media.jsx`.
+How many apps and outputs it shows at once is set at the top of `src/media.jsx`.
 
 - **Media** has the controls of everything that is playing: previous, play or pause,
   next, and the position. A control that the app doesn't support is disabled.

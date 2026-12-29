@@ -1,6 +1,6 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { currentWidget } from 'zebar';
-import { name as packName } from './zpack.json';
+import { name as packName } from '../zpack.json';
 
 // State that the bars on every monitor and the popups share, so that only one of
 // them needs to load it. Returns the state and a function to refresh it, unless it's

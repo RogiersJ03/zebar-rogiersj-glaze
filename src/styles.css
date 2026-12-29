@@ -3,7 +3,7 @@
    would win from any layer. So these imports leave out `layer()`. */
 @import 'tailwindcss/theme.css';
 @import 'tailwindcss/preflight.css';
-@import './resources/fonts/nerd-icons.css';
+@import '../resources/fonts/nerd-icons.css';
 @import 'tailwindcss/utilities.css' source(none);
 @source './*.{html,js,jsx}';
 
