@@ -73,7 +73,7 @@ aren't in git, so **run `pnpm build` once after cloning**. `pnpm build:helper` o
 ### Release a new version
 
 Work happens on `development`, and `main` has what is released. GitHub Actions builds and
-tests every push to `development` and every pull request.
+tests every pull request to `development` and `main`.
 
 1. On `development`, raise the version in `zpack.json`, `package.json` and
    `helper/Cargo.toml`. Then run `cargo update --workspace --manifest-path helper/Cargo.toml`,
