@@ -1,0 +1,94 @@
+# Builds the pack and runs the tests. The release uses the pack that this makes.
+name: Check
+
+on:
+  push:
+    branches: [development]
+  pull_request:
+    branches: [main, development]
+  workflow_call:
+    outputs:
+      version:
+        value: ${{ jobs.check.outputs.version }}
+      is-new:
+        description: Whether this version has no release yet.
+        value: ${{ jobs.check.outputs.is-new }}
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    # The pack has the helper for Windows.
+    runs-on: windows-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+      is-new: ${{ steps.version.outputs.is-new }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Check the version
+        id: version
+        shell: powershell
+        run: |
+          $version = (Get-Content zpack.json -Raw | ConvertFrom-Json).version
+          $package = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          $helper = (Select-String helper/Cargo.toml -Pattern '^version = "(.+)"').Matches[0].Groups[1].Value
+          if ($package -ne $version -or $helper -ne $version) {
+            Write-Output "::error::The versions differ: zpack.json has $version, package.json $package and helper/Cargo.toml $helper."
+            exit 1
+          }
+
+          $tag = git ls-remote --tags origin "refs/tags/v$version"
+          if ($LASTEXITCODE) { exit 1 }
+          $isNew = -not $tag
+          "version=$version", "is-new=$("$isNew".ToLower())" | Out-File $env:GITHUB_OUTPUT -Append -Encoding ascii
+          if ($isNew) { Write-Output "Version $version is new."; exit 0 }
+
+          $message = "Version $version is already released. Raise the version to release this."
+          if ($env:GITHUB_BASE_REF -eq 'main') { Write-Output "::error::$message"; exit 1 }
+          if ($env:GITHUB_REF -eq 'refs/heads/main') { Write-Output "::warning::$message" }
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 12
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 26
+          cache: pnpm
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: helper
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Test the helper
+        run: cargo test --locked --manifest-path helper/Cargo.toml
+
+      - name: Build
+        run: pnpm build
+
+      - name: Check that the pack is complete
+        shell: powershell
+        run: |
+          $pack = Get-Content zpack.json -Raw | ConvertFrom-Json
+          $files = @($pack.widgets.htmlPath) + @($pack.previewImages) + 'bin/bar-helper.exe'
+          $missing = $files | Where-Object { -not (Test-Path $_) }
+          if ($missing) { Write-Output "::error::Missing: $($missing -join ', ')"; exit 1 }
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: pack
+          if-no-files-found: error
+          path: |
+            zpack.json
+            README.md
+            LICENSE
+            dist
+            resources
+            bin/bar-helper.exe

@@ -51,6 +51,21 @@ with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
 [Rust](https://rustup.rs), and `libssl-dev` and `pkg-config` on Linux. The built files
 aren't in git, so **run `pnpm build` once after cloning**. `pnpm build:helper` only builds the helper.
 
+### Release a new version
+
+Work happens on `development`, and `main` has what is released. GitHub Actions builds and
+tests every push to `development` and every pull request.
+
+1. On `development`, raise the version in `zpack.json`, `package.json` and
+   `helper/Cargo.toml`. Then run `cargo update --workspace --manifest-path helper/Cargo.toml`,
+   which puts it in `helper/Cargo.lock` too.
+2. Make a pull request to `main`. Its check fails if that version is already released.
+3. Merge it. That publishes the pack to the Zebar marketplace, and makes a GitHub release
+   with the tag `v<version>`.
+
+This needs a token from [glzr.io/api-token](https://glzr.io/api-token), in a secret of the
+repository with the name `ZEBAR_PUBLISH_TOKEN`.
+
 ## How it works
 
 - **The widgets** (`src/`) are web pages made with SolidJS. Zebar gives them the date, CPU,
