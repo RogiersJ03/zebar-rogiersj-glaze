@@ -30,6 +30,7 @@ mod backend;
 mod config;
 mod files;
 mod github;
+mod github_actions;
 mod health;
 mod internet;
 mod net;
@@ -65,6 +66,7 @@ enum Call {
     Media(Command),
     Config(config::Action),
     Github(github::Action),
+    GithubActions(github_actions::Action),
     AzureDevops(azure_devops::Action),
     Health(health::Action),
     Open(open::Link),
@@ -74,6 +76,7 @@ fn run(call: Call) -> Result<Value> {
     match call {
         Call::Config(action) => config::run(action),
         Call::Github(action) => github::run(action),
+        Call::GithubActions(action) => github_actions::run(action),
         Call::AzureDevops(action) => azure_devops::run(action),
         Call::Health(action) => health::run(action),
         Call::Open(link) => open::run(link),
@@ -331,6 +334,9 @@ mod tests {
             json!({ "config": { "action": "edit" } }),
             json!({ "github": { "action": "unread" } }),
             json!({ "github": { "action": "all", "page": 2 } }),
+            json!({ "githubActions": { "action": "runs" } }),
+            json!({ "githubActions": { "action": "save", "repository": "a/b" } }),
+            json!({ "githubActions": { "action": "saveToken", "owner": "", "token": "x" } }),
             json!({ "azureDevops": { "action": "badge" } }),
             json!({ "azureDevops": {
                 "action": "list", "organization": "", "tab": "reviews", "filter": "active", "page": 1,

@@ -37,7 +37,7 @@
             "systemTray": { "description": "The system tray.", "type": "boolean", "default": true },
             "media": { "description": "What is playing, and the popup for media and audio.", "type": "boolean", "default": true },
             "clock": { "description": "The date and time, and the calendar.", "type": "boolean", "default": true },
-            "github": { "description": "GitHub notifications.", "type": "boolean", "default": true },
+            "github": { "description": "GitHub notifications and Actions.", "type": "boolean", "default": true },
             "azureDevops": { "description": "Azure DevOps.", "type": "boolean", "default": true },
             "health": { "description": "The health checks.", "type": "boolean", "default": true },
             "memory": { "description": "The memory usage.", "type": "boolean", "default": true },
@@ -63,7 +63,7 @@
       }
     },
     "github": {
-      "description": "GitHub notifications.",
+      "description": "GitHub notifications and Actions.",
       "type": "object",
       "additionalProperties": false,
       "properties": {
@@ -73,6 +73,18 @@
           "minimum": 10,
           "maximum": 86400,
           "default": 60
+        },
+        "repositories": {
+          "description": "The repositories to show GitHub Actions of, like \"owner/repository\". The popup changes this list too.",
+          "type": "array",
+          "default": [],
+          "items": { "type": "string" }
+        },
+        "tokenOwners": {
+          "description": "The users and organizations that have a token for GitHub Actions. The popup keeps this list, and saves the tokens in the password store of the system.",
+          "type": "array",
+          "default": [],
+          "items": { "type": "string" }
         }
       }
     },

@@ -4,6 +4,7 @@ import { render } from 'solid-js/web';
 import { createProvider, startWidget, startWidgetPreset } from 'zebar';
 import { countWaiting, createDevops, devopsErrors } from './azure-devops.js';
 import { createUnread, errorMessages } from './github.js';
+import { actionsErrors, createActions, createSeenFailures, getNewFailures, getRunning } from './github-actions.js';
 import { createHealth, healthErrors } from './health.js';
 import { internet } from './internet.js';
 import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
@@ -218,6 +219,8 @@ function App() {
   const batteryPercent = () => hasZebarBattery() ? battery().chargePercent : webBatteryPercent();
   const isBatteryLow = () => batteryPercent() < lowBatteryThreshold;
   const [unread, refreshUnread] = createUnread();
+  const [actions, , refreshActionsIfDue] = createActions();
+  const [seenFailures] = createSeenFailures(actions);
   const [devops, refreshDevops] = createDevops();
   const [health, , refreshHealthIfDue] = createHealth();
   const [isTitleShown] = createTitleSetting();
@@ -227,17 +230,27 @@ function App() {
   const unknown = createMemo(() => (health().checks ?? []).filter(check => check.unknown));
 
   refreshEvery(({ bar, github }) => bar.show.github && github.intervalSeconds, refreshUnread);
+  // Like the health checks below: this is due sooner while something runs.
+  refreshEvery(({ bar }) => bar.show.github && 5, refreshActionsIfDue);
   refreshEvery(({ bar, azureDevops }) => bar.show.azureDevops && azureDevops.intervalSeconds, refreshDevops);
   // It can be due sooner than the interval, so look often. Changed settings are always due.
   refreshEvery(({ bar }) => bar.show.health && 5, refreshHealthIfDue);
 
+  const runningActions = createMemo(() => getRunning(actions()));
+  const failedActions = createMemo(() => getNewFailures(actions(), seenFailures()));
+  const actionsProblems = () => (actions().repositories ?? []).filter(repository => repository.error);
+
   function getGithubDetails() {
-    if (githubError()) return 'Could not open GitHub notifications';
+    if (githubError()) return 'Could not open GitHub';
     const { items, error } = unread();
     return [
       items && `${items.length} unread GitHub notification${items.length === 1 ? '' : 's'}`,
       error && errorMessages[error],
-    ].filter(Boolean).join('\n') || 'GitHub notifications';
+      ...runningActions().map(run => `Running: ${run.workflow} in ${run.repo}`),
+      ...failedActions().map(run => `Failed: ${run.workflow} in ${run.repo}`),
+      actions().error && `Actions: ${actionsErrors[actions().error]}`,
+      ...actionsProblems().map(repository => `Actions of ${repository.name}: ${actionsErrors[repository.error]}`),
+    ].filter(Boolean).join('\n') || 'GitHub';
   }
 
   const waitingReviews = () => countWaiting(devops().organizations, 'reviews');
@@ -470,7 +483,16 @@ function App() {
               {unread().items?.length > 0 && (
                 <span class={`${badge} bg-accent`}>{unread().items.length > 99 ? '99+' : unread().items.length}</span>
               )}
-              {unread().error && <span>!</span>}
+              {/* One icon for both, as there is little space: red when something failed. */}
+              {(runningActions().length > 0 || failedActions().length > 0) && (
+                <i
+                  class={`nf text-base leading-none ${runningActions().length > 0 ? 'nf-md-loading motion-safe:animate-spin' : 'nf-md-close_circle'} ${
+                    failedActions().length > 0 ? 'text-danger' : 'text-icon'
+                  }`}
+                  aria-hidden="true"
+                ></i>
+              )}
+              {(unread().error || actions().error || actionsProblems().length > 0) && <span>!</span>}
             </IconWidget>
           )}
 

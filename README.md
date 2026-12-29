@@ -2,12 +2,12 @@
 
 A top bar for [Zebar](https://github.com/glzr-io/zebar) and
 [GlazeWM](https://github.com/glzr-io/glazewm), with media and audio controls, GitHub
-notifications, Azure DevOps, health checks and a calendar.
+notifications and Actions, Azure DevOps, health checks and a calendar.
 
 ![The bar with the media popup open](https://raw.githubusercontent.com/RogiersJ03/zebar-rogiersj-glaze/main/resources/preview-1-overview.png)
 
 - **Clock**: click it to open the calendar.
-- **GitHub**: click the icon to see your notifications.
+- **GitHub**: click the icon to see your notifications and the progress of GitHub Actions.
 - **Azure DevOps**: click the icon to see your pull requests and work items.
 - **Health checks**: click the heart to see whether your websites and services work.
 - **Music**: click the icon to control media and audio.
@@ -46,6 +46,17 @@ ask for. You can hide the ones that you don't use in the [settings](#settings).
 On Windows, Zebar reserves the 40px of the bar, so that no window covers it, with or without
 GlazeWM. The gap of GlazeWM is added to that. This is `dockToEdge` in `zpack.json`.
 
+**Known issue:** windows can end up behind the bar after "Empty cache & reload configs" in the
+menu of Zebar's tray icon. To fix it, **quit Zebar and start it again**. It doesn't happen
+without the system tray: set `bar.show.systemTray` to `false` in the [settings](#settings) and
+restart Zebar, if you don't need those icons.
+
+We are aware of this. It is a bug in Zebar (seen in 3.3.1), not in this pack. To show the
+system tray, Zebar puts a hidden window of its own in front of the taskbar of Windows. A bar
+that opens after that can't reserve space, although Windows says that it worked. See Zebar
+issues [#168](https://github.com/glzr-io/zebar/issues/168), about windows that overlap the bar,
+and [#301](https://github.com/glzr-io/zebar/issues/301), about that hidden window.
+
 Zebar can't do this on macOS and Linux. On macOS, set `top` of `outer_gap` to `45px` instead.
 
 ## Build from source
@@ -53,7 +64,7 @@ Zebar can't do this on macOS and Linux. On macOS, set `top` of `outer_gap` to `4
 Clone this repository into a folder in `~/.glzr/zebar`. Zebar loads the built SolidJS bar from
 `dist/topbar.html`. After editing the source, run `pnpm install` and `pnpm build`
 with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
-`zpack.json`, use "Empty cache & reload configs" in the menu of Zebar's tray icon.
+`zpack.json`, quit Zebar and start it again.
 
 `pnpm build` also builds the helper, for the system that you run it on. That needs
 [Rust](https://rustup.rs), and `libssl-dev` and `pkg-config` on Linux. The built files
@@ -100,7 +111,7 @@ it, so everything is only fetched once, and nothing has to start when you click.
   a closed widget running ([zebar#318](https://github.com/glzr-io/zebar/pull/318)).
 - `zpack.json` only allows the widgets to start this one program, without arguments.
 
-Every part has its own file in `helper/src`: `github.rs`, `azure_devops.rs`, `health.rs`,
+Every part has its own file in `helper/src`: `github.rs`, `github_actions.rs`, `azure_devops.rs`, `health.rs`,
 `internet.rs`, `config.rs`, `open.rs`, and one for the media and audio of each system. To
 add a part, make a file with an `Action` and a `run`, and add it to `Call` and `run` in
 `main.rs`. Then call it from a widget with `callHelper`.
@@ -156,6 +167,8 @@ that worked. Click the icon to open the file. A setting that you leave out has i
 | `bar.show.…` | `true` | Shows or hides a part: `logo`, `tilingDirection`, `workspaces`, `systemTray`, `media`, `clock`, `github`, `azureDevops`, `health`, `memory`, `cpu`, `network` and `battery` |
 | `popups.itemsPerPage` | `8` | Items per page in the GitHub and Azure DevOps popups, at most 50 |
 | `github.intervalSeconds` | `60` | Time between two refreshes, at least 10 |
+| `github.repositories` | `[]` | The repositories to show [GitHub Actions](#github-actions) of, like `"owner/name"`. The popup changes this list too |
+| `github.tokenOwners` | `[]` | The users and organizations that have a token for GitHub Actions. The popup keeps this list |
 | `azureDevops.intervalSeconds` | `120` | Time between two refreshes, at least 10 |
 | `azureDevops.organizations` | `[]` | The names of your [organizations](#add-an-organization). The popup changes this list too |
 | `network.intervalSeconds` | `1` | Time between two measurements of the network speed |
@@ -183,8 +196,8 @@ The helper keeps the tokens in the password store of the system, with the
 | macOS | Keychain | Keychain Access |
 | Linux | The keyring: GNOME Keyring, KWallet, or another one with the Secret Service API | Seahorse or KWalletManager |
 
-Look for `zebar-rogiersj-glaze`. The accounts are `github`, and `azure-devops-` with the name of the
-organization. Programs that run under your account may be able to read the tokens, so give
+Look for `zebar-rogiersj-glaze`. The accounts are `github` for notifications, `github-actions-` with the
+owner of the repositories, and `azure-devops-` with the name of the organization. Programs that run under your account may be able to read the tokens, so give
 them only the permissions below and an expiration date.
 
 Without a password store, for example on Linux without a keyring, tokens can't be saved. The
@@ -389,6 +402,57 @@ The token is saved in the [password store](#tokens) of your system.
 
 If the token expires or is rejected, the icon shows a `!` and the popup asks for a
 new one. To remove the token, delete it there and revoke it on GitHub.
+
+## GitHub Actions
+
+The "Actions" tab of the GitHub popup shows the latest workflow runs of the repositories that
+you choose. What still runs comes first, with its current step and how long it has been
+running. Finished runs show how long they took. Click a run to open it on GitHub.
+
+While something runs, a circle spins next to the GitHub icon in the bar. A red icon means that
+a workflow failed. It disappears when you open the tab.
+
+### Add an account
+
+**Private repositories need a second token**, next to the one for notifications. GitHub has no
+token that can do both safely: the notifications API only accepts classic tokens, and those
+can't be read-only for Actions. For public repositories, the first token is enough.
+
+Open the "Actions" tab and click "Manage" > "Accounts". This works like the organizations of
+[Azure DevOps](#azure-devops): every user or organization has its own token.
+
+1. Enter the name of the user or organization that owns the repositories. For your own, you can
+   leave it empty.
+2. Click "Create token". This opens <https://github.com/settings/personal-access-tokens/new>
+   with most of it filled in. To get there by hand: Settings > Developer settings > Personal
+   access tokens > Fine-grained tokens.
+3. Check that "Resource owner" is the owner of the repositories, and pick an expiration date.
+4. Under "Repository access", choose "All repositories", or only the ones that you want to see.
+5. Under "Permissions", the only ones should be **Actions** and Metadata, both **Read-only**.
+   GitHub adds Metadata by itself.
+6. Generate the token, paste it in the popup and click Save.
+
+One token works for all repositories of that account, but not for another account. An
+organization may have to approve the token first.
+
+Click "New token" next to an account to replace its token, for example when it has expired. Click
+the × to remove it from the password store, and revoke it on GitHub too.
+
+### Add a repository
+
+Click "Manage" > "Repositories". Click "Add" next to one of your repositories, or enter another
+one, like `owner/name`. The list has the 100 of each account that were last pushed to.
+
+If a token is missing, expired or has no access to Actions, the tab says so for that repository,
+with a "Fix" button, and the icon in the bar shows a `!`. The other repositories keep working.
+
+### Limits of the Actions tab
+
+- It shows the last 20 runs of each repository.
+- There is no percentage, because GitHub doesn't tell how long a step takes, and may leave out
+  jobs that wait for others.
+- It refreshes as often as the notifications, and every 15 seconds while something runs. With
+  many repositories it does so less often, to stay within the 5000 requests per hour of GitHub.
 
 ## Azure DevOps
 
