@@ -1,16 +1,18 @@
 {
   "$schema": "https://github.com/glzr-io/zebar/raw/v3.3.1/resources/zpack-schema.json",
   "name": "zebar-rogiersj-glaze",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "description": "Top bar for GlazeWM with media and audio controls, GitHub notifications, Azure DevOps, health checks and a calendar. Only tested on Windows.",
   "tags": ["topbar", "glazewm", "windows", "media", "audio", "github", "azure-devops", "calendar"],
   "previewImages": [
     "./resources/preview-1-overview.png",
     "./resources/preview-2-media.png",
     "./resources/preview-3-github.png",
-    "./resources/preview-4-azure-devops.png",
-    "./resources/preview-5-health.png",
-    "./resources/preview-6-calendar.png"
+    "./resources/preview-4-github-actions.png",
+    "./resources/preview-5-azure-devops.png",
+    "./resources/preview-6-pipelines.png",
+    "./resources/preview-7-health.png",
+    "./resources/preview-8-calendar.png"
   ],
   "repositoryUrl": "https://github.com/RogiersJ03/zebar-rogiersj-glaze",
   "widgets": [
