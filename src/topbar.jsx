@@ -16,7 +16,8 @@ const lowBatteryThreshold = 20;
 
 const widget = `cursor-pointer rounded-sm px-1.5 py-[3px] hover:bg-current/12 ${focusRing}`;
 const iconWidget = `${widget} flex items-center gap-[5px]`;
-const badge = 'min-w-2 rounded-[9px] px-[5px] py-px text-center text-sm leading-4 text-on-accent';
+// A number on the top right corner of the icon before it. The ring keeps it apart from the icon.
+const badge = 'relative -ml-[13px] -translate-y-[9px] min-w-3 rounded-full px-[3px] text-center text-xs leading-3 font-bold text-on-accent ring-[1.5px] ring-bar';
 const smallButton = `grid min-h-5.5 min-w-5.5 cursor-pointer place-items-center rounded-sm ${focusRing}`;
 const smallHover = 'hover:bg-current/14';
 const modeButton = 'cursor-pointer rounded-xs bg-mode px-2 py-1 leading-none text-on-mode';
