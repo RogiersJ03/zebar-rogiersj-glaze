@@ -6,7 +6,7 @@ publish = false
 description = "Does everything for the widgets of the Zebar pack that a web page can't."
 
 [dependencies]
-base64 = "0.22"
+base64 = "0.23"
 keyring = "4.2"
 reqwest = { version = "0.13", default-features = false, features = ["blocking", "gzip", "http2", "json", "native-tls", "system-proxy"] }
 serde = { version = "1", features = ["derive"] }
