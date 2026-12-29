@@ -4,20 +4,28 @@ A top bar for [Zebar](https://github.com/glzr-io/zebar) and
 [GlazeWM](https://github.com/glzr-io/glazewm), with media and audio controls, GitHub
 notifications, Azure DevOps, health checks and a calendar.
 
-![The bar with the media popup open](resources/preview-1-overview.png)
+![The bar with the media popup open](https://raw.githubusercontent.com/RogiersJ03/zebar-rogiersj-glaze/main/resources/preview-1-overview.png)
 
-> [!IMPORTANT]
-> This pack is made for Windows, macOS and Linux, but **only Windows is tested**. The macOS
-> code has never been run. On Linux, media and audio aren't built yet, and the rest has never
-> been run. The marketplace version only has the helper for Windows. See
-> [Platform support](#platform-support).
+- **Clock**: click it to open the calendar.
+- **GitHub**: click the icon to see your notifications.
+- **Azure DevOps**: click the icon to see your pull requests and work items.
+- **Health checks**: click the heart to see whether your websites and services work.
+- **Music**: click the icon to control media and audio.
+- **Battery**: changes color below 20%.
+- **Network**: changes color when there is [no internet](#internet-connection). On a bar
+  narrower than 1530px, the network speed is only in the tooltip of the icon.
 
-Click the clock to open the calendar, the GitHub icon to see your notifications, the Azure
-DevOps icon to see your pull requests and work items, or the music icon to control media and
-audio. The battery indicator changes color below 20%, and the network icon when there is
-[no internet](#internet-connection). What the bar shows, and how often it refreshes, is in
-[one settings file](#settings). On a bar narrower than 1530px, the network speed is only in the
-tooltip of the network icon.
+What the bar shows, and how often it refreshes, is in [one settings file](#settings).
+
+### Only tested on Windows
+
+This pack is made for Windows, macOS and Linux, but **only Windows is tested**:
+
+- **Marketplace version**: only has the helper for Windows.
+- **macOS**: the code has never been run.
+- **Linux**: media and audio aren't built yet, and the rest has never been run.
+
+See [Platform support](#platform-support) for the details.
 
 ## Install
 
@@ -185,8 +193,7 @@ the helper, because it isn't signed.
 
 ## Platform support
 
-> [!IMPORTANT]
-> The bar has only been tested on **Windows**. The code for macOS and Linux is there,
+> **Important:** the bar has only been tested on **Windows**. The code for macOS and Linux is there,
 > except for media and audio on Linux, but nobody has run it yet. A build only has the helper
 > for the system that it was made on, so on macOS and Linux you have to
 > [build it yourself](#build-from-source).
@@ -267,8 +274,7 @@ break that. It needs Windows 10 21H2 or later.
 
 ### macOS
 
-> [!WARNING]
-> **This needs to be tested.** The macOS code compiles, but nobody has run it yet.
+> **Warning: this needs to be tested.** The macOS code compiles, but nobody has run it yet.
 
 1. Install Zebar and GlazeWM 3.10 or later:
    `brew install --cask glzr-io/tap/glazewm glzr-io/tap/zebar`.
