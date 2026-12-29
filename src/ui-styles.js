@@ -20,12 +20,17 @@ export const button = `${plainButton} px-2`;
 export const primaryButton = `${control} bg-accent px-2 text-on-accent enabled:hover:bg-accent-hover`;
 // Filled when `aria-pressed` is true.
 export const tabButton = `${control} px-2 enabled:not-aria-pressed:hover:bg-current/12 aria-pressed:bg-accent aria-pressed:text-on-accent`;
+// A ring with a faint part that goes around, in the color of the text. Needs a size.
+export const spinner = 'shrink-0 rounded-full border-2 border-current border-t-current/20 motion-safe:animate-spin';
 export const refreshIcon = 'nf nf-md-refresh block text-base';
 
 // A button with an icon that is two lines high, a title, and details below it.
 export const itemButton = `${button} relative grid w-full grid-cols-[16px_minmax(0,1fr)_auto] items-center gap-x-2 text-left`;
 export const itemIcon = 'row-[1/3] text-base';
 export const itemTitle = 'col-[2/-1] truncate';
+
+// A line of a list to manage: an icon that is two lines high, a title, details below it, and two buttons.
+export const manageRow = 'grid h-10.5 grid-cols-[16px_minmax(0,1fr)_auto_auto] items-center gap-x-2 pl-2';
 
 export const input = 'h-7.5 w-full rounded-sm border border-border bg-field px-2 text-foreground placeholder:[color:revert] focus-visible:outline focus-visible:outline-focus disabled:opacity-50';
 export const select = 'h-6 cursor-pointer rounded-sm border border-border bg-popup px-1 text-ellipsis focus-visible:outline focus-visible:outline-focus';

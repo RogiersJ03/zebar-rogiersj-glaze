@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
-import { buttonGroup, calendarPopup, plainButton } from './ui-styles.js';
+import { buttonGroup, calendarPopup, footer, header, heading, plainButton } from './ui-styles.js';
 import { createPopup } from './shared.js';
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
@@ -38,8 +38,8 @@ function Calendar() {
 
   return (
     <main class={calendarPopup} aria-labelledby="calendar-month">
-      <header class="flex items-center justify-between">
-        <h1 class="text-[15px] font-semibold" id="calendar-month" aria-live="polite">{monthFormat.format(month())}</h1>
+      <header class={header}>
+        <h1 class={heading} id="calendar-month" aria-live="polite">{monthFormat.format(month())}</h1>
         <div class={`${buttonGroup} flex-none items-center`}>
           <button type="button" class={`${button} text-lg leading-none`} title="Previous month" aria-label="Previous month" onClick={() => moveMonth(-1)}>‹</button>
           <button type="button" class={`${button} text-lg leading-none`} title="Next month" aria-label="Next month" onClick={() => moveMonth(1)}>›</button>
@@ -72,7 +72,7 @@ function Calendar() {
         </tbody>
       </table>
 
-      <footer class="flex items-center justify-between border-t border-border pt-[3px]">
+      <footer class={footer}>
         <button type="button" class={button} onClick={showToday}>Today</button>
         <button type="button" class={button} onClick={closePopup}>Close</button>
       </footer>

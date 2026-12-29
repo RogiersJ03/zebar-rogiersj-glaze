@@ -11,7 +11,7 @@ use serde_json::{json, Value};
 use crate::{config, net, secrets, Result};
 
 const API: &str = "https://api.github.com/notifications";
-const ACCOUNT: &str = "github";
+pub const ACCOUNT: &str = "github";
 
 #[derive(Deserialize)]
 #[serde(tag = "action", rename_all = "camelCase")]
@@ -40,8 +40,7 @@ pub fn run(action: Action) -> Result<Value> {
         Ok(None) => return Ok(json!({ "error": "no-token" })),
         Err(_) => return Ok(json!({ "error": "no-store" })),
     };
-    // Anything else can't be sent in a header.
-    if token.is_empty() || !token.chars().all(|letter| letter.is_ascii_graphic()) {
+    if !is_token(&token) {
         return Ok(json!({ "error": "bad-token" }));
     }
     let client = net::client(Duration::from_secs(20)).build()?;
@@ -57,6 +56,11 @@ pub fn run(action: Action) -> Result<Value> {
         };
         json!({ "error": code })
     }))
+}
+
+/// Anything else can't be sent in a header.
+pub fn is_token(token: &str) -> bool {
+    !token.is_empty() && token.chars().all(|letter| letter.is_ascii_graphic())
 }
 
 fn unread(client: &Client, token: &str) -> std::result::Result<Value, u16> {

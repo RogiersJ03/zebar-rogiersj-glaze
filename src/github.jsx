@@ -1,7 +1,10 @@
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
+import { createActions, getRunning, getRuns } from './github-actions.js';
+import { Actions } from './github-actions.jsx';
 import { createUnread, errorMessages, fetchAllPage, getWebUrl, saveToken } from './github.js';
 import { openLink, stopHelper } from './helper.js';
+import { createSeenFailures, getNewFailures } from './runs.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header, input as inputStyle, itemButton, itemIcon,
   itemTitle, message, popup, primaryButton, refreshIcon, tabButton,
@@ -10,6 +13,11 @@ import { createSetting } from './settings.js';
 import { createPopup, formatAge } from './shared.js';
 
 const newTokenUrl = 'https://github.com/settings/tokens/new?scopes=notifications&description=zebar-github-notifications-only';
+
+const sections = [
+  { id: 'notifications', label: 'Notifications' },
+  { id: 'actions', label: 'Actions' },
+];
 
 const typeIcons = {
   PullRequest: 'nf-oct-git_pull_request',
@@ -64,7 +72,8 @@ function TokenForm(props) {
   );
 }
 
-function Notifications() {
+// The part of the popup for notifications. `sections` is the component to switch to another.
+function Notifications(props) {
   const [unread, refreshUnread] = createUnread();
   const [tab, setTab] = createSignal('unread');
   const [unreadPage, setUnreadPage] = createSignal(1);
@@ -72,8 +81,6 @@ function Notifications() {
   const [allPages, setAllPages] = createSignal({});
   const [unreadLoading, setUnreadLoading] = createSignal(false);
   const [allLoading, setAllLoading] = createSignal(false);
-  const [openError, setOpenError] = createSignal(false);
-  const closePopup = createPopup(stopHelper);
   const pageSize = createSetting(({ popups }) => popups.itemsPerPage);
 
   const loading = () => tab() === 'all' ? allLoading() : unreadLoading();
@@ -160,17 +167,6 @@ function Notifications() {
     if (tab() === 'all') void loadAllPage(1);
   }
 
-  async function openPage(url) {
-    setOpenError(false);
-    try {
-      await openLink('github', url);
-      closePopup();
-    } catch (error) {
-      setOpenError(true);
-      console.error('Could not open the browser.', error);
-    }
-  }
-
   createEffect(on(pageSize, reloadAll, { defer: true }));
 
   onMount(() => {
@@ -179,14 +175,9 @@ function Notifications() {
   });
 
   return (
-    <main class={popup} aria-label="GitHub notifications">
-      <header class={header}>
-        <div class={buttonGroup}>
-          <button type="button" class={tabButton} aria-pressed={tab() === 'unread'} onClick={() => selectTab('unread')}>
-            Unread{unread().items ? ` (${unread().items.length})` : ''}
-          </button>
-          <button type="button" class={tabButton} aria-pressed={tab() === 'all'} onClick={() => selectTab('all')}>All</button>
-        </div>
+    <>
+      <header class={`${header} flex-wrap gap-1.5`}>
+        <props.sections />
         <div class={buttonGroup}>
           <button
             type="button"
@@ -198,19 +189,23 @@ function Notifications() {
           >
             <i class={`${refreshIcon} ${unreadLoading() || allLoading() ? 'motion-safe:animate-spin' : ''}`} aria-hidden="true"></i>
           </button>
-          <button type="button" class={button} onClick={() => openPage('https://github.com/notifications')}>Open GitHub</button>
+          <button type="button" class={button} onClick={() => props.onOpen('https://github.com/notifications')}>Open GitHub</button>
+        </div>
+        <div class={`${buttonGroup} basis-full`}>
+          <button type="button" class={tabButton} aria-pressed={tab() === 'unread'} onClick={() => selectTab('unread')}>
+            Unread{unread().items ? ` (${unread().items.length})` : ''}
+          </button>
+          <button type="button" class={tabButton} aria-pressed={tab() === 'all'} onClick={() => selectTab('all')}>All</button>
         </div>
       </header>
 
       <div class={content} aria-live="polite" aria-busy={loading()}>
-        <Show when={openError()}>
-          <p class={message}>Could not open your browser.</p>
-        </Show>
+        {props.children}
         <Show when={view().error && !loading()}>
           <div class={message}>
             <p class="mb-2">{errorMessages[view().error]}</p>
             <Show when={!['unavailable', 'no-store'].includes(view().error)}>
-              <TokenForm onSaved={handleTokenSaved} onCreate={() => openPage(newTokenUrl)} />
+              <TokenForm onSaved={handleTokenSaved} onCreate={() => props.onOpen(newTokenUrl)} />
             </Show>
             <Show when={['unavailable', 'no-store', 'forbidden'].includes(view().error)}>
               <button type="button" class={button} onClick={retry}>Try again</button>
@@ -229,7 +224,7 @@ function Notifications() {
                     type="button"
                     class={`${itemButton} h-10.5 ${item.unread ? '' : 'text-muted'}`}
                     title={item.title}
-                    onClick={() => openPage(getWebUrl(item))}
+                    onClick={() => props.onOpen(getWebUrl(item))}
                   >
                     <i class={`nf ${typeIcons[item.type] ?? 'nf-oct-bell'} ${itemIcon} ${item.unread ? 'text-accent' : ''}`} aria-hidden="true"></i>
                     <span class={`${itemTitle} ${item.unread ? 'font-semibold' : ''}`}>{item.title}</span>
@@ -249,8 +244,59 @@ function Notifications() {
         <span>{view().label}</span>
         <button type="button" class={button} disabled={loading() || !view().hasMore} onClick={() => goToPage(view().page + 1)}>Next ›</button>
       </footer>
+    </>
+  );
+}
+
+function Github() {
+  const [section, setSection] = createSignal('notifications');
+  const [openError, setOpenError] = createSignal(false);
+  const [actions, refreshActions] = createActions();
+  const [seen, refreshSeen] = createSeenFailures('github-actions-seen', () => getRuns(actions()));
+  const closePopup = createPopup(stopHelper);
+
+  async function openPage(url) {
+    setOpenError(false);
+    try {
+      await openLink('github', url);
+      closePopup();
+    } catch (error) {
+      setOpenError(true);
+      console.error('Could not open the browser.', error);
+    }
+  }
+
+  const Sections = () => (
+    <div class={buttonGroup}>
+      <For each={sections}>{({ id, label }) => (
+        <button type="button" class={tabButton} aria-pressed={section() === id} onClick={() => setSection(id)}>
+          {label}
+          <Show when={id === 'actions'}>
+            {getRunning(actions()).length > 0 ? ` (${getRunning(actions()).length})` : ''}
+            <Show when={section() !== id && getNewFailures(getRuns(actions()), seen()).length > 0}>
+              {' '}<i class="nf nf-md-close_circle text-danger" aria-hidden="true"></i>
+              <span class="sr-only">New failures</span>
+            </Show>
+          </Show>
+        </button>
+      )}</For>
+    </div>
+  );
+
+  const OpenError = () => <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>;
+
+  return (
+    <main class={popup} aria-label="GitHub">
+      <Show
+        when={section() === 'actions'}
+        fallback={<Notifications sections={Sections} onOpen={openPage}><OpenError /></Notifications>}
+      >
+        <Actions sections={Sections} actions={actions()} onRefresh={refreshActions} onSeen={refreshSeen} onOpen={openPage}>
+          <OpenError />
+        </Actions>
+      </Show>
     </main>
   );
 }
 
-render(() => <Notifications />, document.getElementById('root'));
+render(() => <Github />, document.getElementById('root'));

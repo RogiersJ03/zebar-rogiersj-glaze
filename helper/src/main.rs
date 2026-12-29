@@ -30,10 +30,12 @@ mod backend;
 mod config;
 mod files;
 mod github;
+mod github_actions;
 mod health;
 mod internet;
 mod net;
 mod open;
+mod pipelines;
 mod secrets;
 
 #[cfg(not(any(windows, target_os = "linux", target_os = "macos")))]
@@ -65,7 +67,9 @@ enum Call {
     Media(Command),
     Config(config::Action),
     Github(github::Action),
+    GithubActions(github_actions::Action),
     AzureDevops(azure_devops::Action),
+    Pipelines(pipelines::Action),
     Health(health::Action),
     Open(open::Link),
 }
@@ -74,7 +78,9 @@ fn run(call: Call) -> Result<Value> {
     match call {
         Call::Config(action) => config::run(action),
         Call::Github(action) => github::run(action),
+        Call::GithubActions(action) => github_actions::run(action),
         Call::AzureDevops(action) => azure_devops::run(action),
+        Call::Pipelines(action) => pipelines::run(action),
         Call::Health(action) => health::run(action),
         Call::Open(link) => open::run(link),
         // The main thread handles these.
@@ -331,10 +337,18 @@ mod tests {
             json!({ "config": { "action": "edit" } }),
             json!({ "github": { "action": "unread" } }),
             json!({ "github": { "action": "all", "page": 2 } }),
+            json!({ "githubActions": { "action": "runs" } }),
+            json!({ "githubActions": { "action": "save", "repository": "a/b" } }),
+            json!({ "githubActions": { "action": "saveToken", "owner": "", "token": "x" } }),
             json!({ "azureDevops": { "action": "badge" } }),
             json!({ "azureDevops": {
                 "action": "list", "organization": "", "tab": "reviews", "filter": "active", "page": 1,
             } }),
+            json!({ "pipelines": { "action": "runs" } }),
+            json!({ "pipelines": { "action": "save", "pipeline": {
+                "organization": "a", "project": "b", "id": 1, "name": "c",
+            } } }),
+            json!({ "pipelines": { "action": "remove", "organization": "a", "id": 1 } }),
             json!({ "health": { "action": "check" } }),
             json!({ "health": { "action": "add", "check": { "url": "https://a" } } }),
             json!({ "open": { "kind": "github", "url": "https://github.com/" } }),
