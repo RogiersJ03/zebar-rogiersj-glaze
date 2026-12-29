@@ -1,15 +1,48 @@
-# RogiersJ - zebar-pack
+# zebar-rogiersj-glaze
 
-Official RogiersJ Zebar pack.
+A top bar for [Zebar](https://github.com/glzr-io/zebar) and
+[GlazeWM](https://github.com/glzr-io/glazewm), with media and audio controls, GitHub
+notifications, Azure DevOps, health checks and a calendar.
 
-Zebar loads the built SolidJS bar from `dist/glazewm.html`. Click its clock to
-open the calendar, the GitHub icon to see your notifications, the Azure DevOps icon to
-see your pull requests and work items, or the music icon to control media and audio. The
-battery indicator changes color below 20%, and the network icon when there is
+![The bar with the GitHub popup open](resources/preview-image-1.png)
+
+> [!IMPORTANT]
+> This pack is made for Windows, macOS and Linux, but **only Windows is tested**. The macOS
+> code has never been run. On Linux, media and audio aren't built yet, and the rest has never
+> been run. The marketplace version only has the helper for Windows. See
+> [Platform support](#platform-support).
+
+Click the clock to open the calendar, the GitHub icon to see your notifications, the Azure
+DevOps icon to see your pull requests and work items, or the music icon to control media and
+audio. The battery indicator changes color below 20%, and the network icon when there is
 [no internet](#internet-connection). What the bar shows, and how often it refreshes, is in
 [one settings file](#settings).
 
-After editing the source, run `pnpm install` and `pnpm build`
+## Install
+
+You need [Zebar](https://github.com/glzr-io/zebar) 3.3.1 or later. GlazeWM is optional: without
+it, the bar hides the workspaces and the tiling direction.
+
+1. Click the tray icon of Zebar, open the marketplace, and install `zebar-rogiersj-glaze`.
+2. In the menu of the tray icon, choose Widget packs > `zebar-rogiersj-glaze` > `topbar` >
+   Run on startup.
+3. In the `config.yaml` of GlazeWM, set `top` of `outer_gap` to the gap that you want below the bar,
+   like `5px`.
+
+The icons for GitHub, Azure DevOps and the health checks need some setup, which their popups
+ask for. You can hide the ones that you don't use in the [settings](#settings).
+
+### Space for the bar
+
+On Windows, Zebar reserves the 40px of the bar, so that no window covers it, with or without
+GlazeWM. The gap of GlazeWM is added to that. This is `dockToEdge` in `zpack.json`.
+
+Zebar can't do this on macOS and Linux. On macOS, set `top` of `outer_gap` to `45px` instead.
+
+## Build from source
+
+Clone this repository into a folder in `~/.glzr/zebar`. Zebar loads the built SolidJS bar from
+`dist/topbar.html`. After editing the source, run `pnpm install` and `pnpm build`
 with Node.js 20.19+ or 22.12+, then reopen the bar in Zebar. After a change to
 `zpack.json`, use "Empty cache & reload configs" in the menu of Zebar's tray icon.
 
@@ -67,7 +100,7 @@ when the bar starts.
 - `styles.css` has the colors for light and dark mode, the text sizes, and the few things
   that Tailwind has no classes for, like the volume sliders. Only the colors and text sizes
   in this file exist: `text-muted` works, `text-red-500` doesn't.
-- `popup-styles.js` has the classes that the popups share, like those of a button. The bar
+- `ui-styles.js` has the classes that the popups share, like those of a button. The bar
   only uses its focus ring.
 - Write class names in full. Tailwind can't find a name that is put together from parts.
 - Tailwind is imported without CSS layers. Zebar adds its own `normalize.css` to every page
@@ -84,7 +117,7 @@ Most of the startup time is Windows, GlazeWM, and Zebar opening its browser engi
 
 ## Settings
 
-All settings are in one file, `~/.config/zebar/custom-zebar-config.json`. On Windows, `~` is
+All settings are in one file, `~/.config/zebar/zebar-rogiersj-glaze.json`. On Windows, `~` is
 `%USERPROFILE%`. The helper creates it with all the defaults. "Edit JSON" in the popup of
 the health checks opens it.
 
@@ -126,7 +159,7 @@ The helper keeps the tokens in the password store of the system, with the
 | macOS | Keychain | Keychain Access |
 | Linux | The keyring: GNOME Keyring, KWallet, or another one with the Secret Service API | Seahorse or KWalletManager |
 
-Look for `zebar-widget`. The accounts are `github`, and `azure-devops-` with the name of the
+Look for `zebar-rogiersj-glaze`. The accounts are `github`, and `azure-devops-` with the name of the
 organization. Programs that run under your account may be able to read the tokens, so give
 them only the permissions below and an expiration date.
 
@@ -138,7 +171,9 @@ the helper, because it isn't signed.
 
 > [!IMPORTANT]
 > The bar has only been tested on **Windows**. The code for macOS and Linux is there,
-> except for media and audio on Linux, but nobody has run it yet.
+> except for media and audio on Linux, but nobody has run it yet. A build only has the helper
+> for the system that it was made on, so on macOS and Linux you have to
+> [build it yourself](#build-from-source).
 
 | Media and audio | Windows | macOS | Linux |
 | --- | --- | --- | --- |

@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "Settings of the RogiersJ Zebar pack",
+  "title": "Settings of the zebar-rogiersj-glaze pack",
   "description": "The helper, the widgets and editors all use this file: it has every setting, with its default and limits. The helper only knows the keywords that are used here.",
   "type": "object",
   "additionalProperties": false,

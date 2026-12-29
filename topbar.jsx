@@ -7,7 +7,7 @@ import { createUnread, errorMessages } from './github.js';
 import { createHealth, healthErrors } from './health.js';
 import { internet } from './internet.js';
 import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
-import { focusRing } from './popup-styles.js';
+import { focusRing } from './ui-styles.js';
 import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from './zpack.json';
 

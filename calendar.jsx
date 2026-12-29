@@ -1,6 +1,6 @@
 import { createMemo, createSignal, For } from 'solid-js';
 import { render } from 'solid-js/web';
-import { buttonGroup, calendarPopup, plainButton } from './popup-styles.js';
+import { buttonGroup, calendarPopup, plainButton } from './ui-styles.js';
 import { createPopup } from './shared.js';
 
 const monthFormat = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });

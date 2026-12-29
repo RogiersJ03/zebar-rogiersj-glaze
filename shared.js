@@ -1,10 +1,14 @@
 import { createSignal, onCleanup, onMount } from 'solid-js';
 import { currentWidget } from 'zebar';
+import { name as packName } from './zpack.json';
 
 // State that the bars on every monitor and the popups share, so that only one of
 // them needs to load it. Returns the state and a function to refresh it, unless it's
 // newer than `maxAge` milliseconds. That can be a function of the state too.
-export function createShared(key, load) {
+export function createShared(name, load) {
+  // All packs in Zebar share one storage, so the name of the pack keeps them apart.
+  const key = `${packName}/${name}`;
+
   function read() {
     try {
       return JSON.parse(localStorage.getItem(key)) ?? { fetchedAt: 0 };

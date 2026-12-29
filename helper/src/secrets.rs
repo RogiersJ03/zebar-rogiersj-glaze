@@ -3,7 +3,7 @@
 
 use keyring::{Entry, Error, Result};
 
-const SERVICE: &str = "zebar-widget";
+const SERVICE: &str = "zebar-rogiersj-glaze";
 
 pub fn save(account: &str, token: &str) -> Result<()> {
     Entry::new(SERVICE, account)?.set_password(token)

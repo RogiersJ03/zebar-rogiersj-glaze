@@ -8,7 +8,7 @@ import { openLink, stopHelper } from './helper.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header as headerStyle, heading, input, itemButton, itemIcon,
   itemTitle, message, popup, primaryButton, refreshIcon, select, tabButton,
-} from './popup-styles.js';
+} from './ui-styles.js';
 import { createSetting } from './settings.js';
 import { createPopup, formatAge } from './shared.js';
 

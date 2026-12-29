@@ -1,4 +1,4 @@
-// The Tailwind classes that the popups share. Only add classes to these for something that
+// The Tailwind classes that the popups share, and the focus ring of the bar. Only add classes to these for something that
 // they don't set yet: the order of classes doesn't decide which one wins.
 const frame = 'grid grid-cols-1 gap-2 rounded-[10px] border border-border bg-popup p-3';
 export const flexiblePopup = `${frame} select-none`; // Without a height and rows.

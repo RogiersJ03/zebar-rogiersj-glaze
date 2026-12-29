@@ -1,5 +1,6 @@
 import { createEffect, createSignal, onCleanup } from 'solid-js';
 import { isConnected, notifyHelper, onHelperMessage } from './helper.js';
+import { name as packName } from './zpack.json';
 
 const [mediaState, setMediaState] = createSignal(null);
 // The album art as an address by id, of what is in the state now.
@@ -45,7 +46,7 @@ export function watchMedia() {
 // Whether the bar shows the title of the media. The popup changes it, and the bars on
 // every monitor follow. Returns the setting and a function to change it.
 export function createTitleSetting() {
-  const key = 'media-title-hidden';
+  const key = `${packName}/media-title-hidden`;
   const read = () => localStorage.getItem(key) !== 'true';
   const [isShown, setIsShown] = createSignal(read());
 

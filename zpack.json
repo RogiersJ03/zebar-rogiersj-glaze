@@ -1,21 +1,21 @@
 {
   "$schema": "https://github.com/glzr-io/zebar/raw/v3.3.1/resources/zpack-schema.json",
-  "name": "rogiersj",
-  "version": "0.0.0",
-  "description": "Official RogiersJ Zebar pack.",
-  "tags": ["topbar"],
+  "name": "zebar-rogiersj-glaze",
+  "version": "1.0.0",
+  "description": "Top bar for GlazeWM with media and audio controls, GitHub notifications, Azure DevOps, health checks and a calendar. Only tested on Windows.",
+  "tags": ["topbar", "glazewm", "windows", "media", "audio", "github", "azure-devops", "calendar"],
   "previewImages": ["./resources/preview-image-1.png"],
-  "repositoryUrl": "https://github.com/RogiersJ/zebar-pack",
+  "repositoryUrl": "https://github.com/RogiersJ03/zebar-rogiersj-glaze",
   "widgets": [
     {
-      "name": "glazewm",
-      "htmlPath": "./dist/glazewm.html",
+      "name": "topbar",
+      "htmlPath": "./dist/topbar.html",
       "zOrder": "normal",
       "shownInTaskbar": false,
       "focused": false,
-      "resizable": true,
+      "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "resources/fonts/LICENSE.txt", "bin/bar-helper*"],
+      "includeFiles": ["dist/**/*", "resources/fonts/LICENSE.txt", "bin/bar-helper", "bin/bar-helper.exe"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
@@ -38,8 +38,8 @@
             "type": "all"
           },
           "dockToEdge": {
-            "enabled": false,
-            "edge": null,
+            "enabled": true,
+            "edge": "top",
             "windowMargin": "0px"
           }
         }
@@ -82,7 +82,7 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper", "bin/bar-helper.exe"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
@@ -114,7 +114,7 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper", "bin/bar-helper.exe"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
@@ -146,7 +146,7 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper", "bin/bar-helper.exe"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []
@@ -178,7 +178,7 @@
       "focused": true,
       "resizable": false,
       "transparent": true,
-      "includeFiles": ["dist/**/*", "bin/bar-helper*"],
+      "includeFiles": ["dist/**/*", "bin/bar-helper", "bin/bar-helper.exe"],
       "caching": {
         "defaultDuration": 604800,
         "rules": []

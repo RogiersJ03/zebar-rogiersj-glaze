@@ -4,7 +4,7 @@ import { addCheck, createHealth, editCheck, healthErrors, parseAddress, parseSta
 import { openLink, stopHelper } from './helper.js';
 import {
   button, buttonGroup, content, footer, formActions, header, heading, input, message, popup, primaryButton, refreshIcon,
-} from './popup-styles.js';
+} from './ui-styles.js';
 import { editSettings, settings, settingsError } from './settings.js';
 import { createPopup } from './shared.js';
 

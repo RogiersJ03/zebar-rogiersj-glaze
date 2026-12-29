@@ -5,12 +5,15 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { createSignal } from 'solid-js';
 import { currentWidget } from 'zebar';
+import { name as packName } from './zpack.json';
 
 const pingInterval = 30_000; // The helper stops when it hears nothing for 150 seconds.
 const longestRetryDelay = 60_000;
 const callTimeout = 6 * 60_000; // Only a last resort: the helper has its own timeouts.
 
-const channel = new BroadcastChannel('bar-helper');
+// All packs in Zebar share these names, so the name of the pack keeps them apart.
+const sharedName = `${packName}/bar-helper`;
+const channel = new BroadcastChannel(sharedName);
 const listeners = new Set();
 const calls = new Map(); // The ones of this window that have no reply yet, by id.
 let helper = null; // The id of the helper that runs now.
@@ -230,7 +233,7 @@ export function stopHelper() {
 window.addEventListener('pagehide', stopHelper);
 
 channel.postMessage({ type: 'hello' });
-void navigator.locks.request('bar-helper', async () => {
+void navigator.locks.request(sharedName, async () => {
   isHost = true;
   // The previous host may have been closed without a word.
   publish({ type: 'stopped', failed: false });

@@ -5,7 +5,7 @@ import { openLink, stopHelper } from './helper.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header, input as inputStyle, itemButton, itemIcon,
   itemTitle, message, popup, primaryButton, refreshIcon, tabButton,
-} from './popup-styles.js';
+} from './ui-styles.js';
 import { createSetting } from './settings.js';
 import { createPopup, formatAge } from './shared.js';
 

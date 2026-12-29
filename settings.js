@@ -1,9 +1,10 @@
-// The settings of `~/.config/zebar/custom-zebar-config.json`, which the helper reads.
+// The settings of `~/.config/zebar/zebar-rogiersj-glaze.json`, which the helper reads.
 import { createMemo, createSignal } from 'solid-js';
 import schema from './config.schema.json';
 import { callHelper, onHelperMessage } from './helper.js';
+import { name as packName } from './zpack.json';
 
-const key = 'settings';
+const key = `${packName}/settings`;
 
 function getDefaults({ properties, default: value }) {
   if (!properties) return value;

@@ -1,4 +1,4 @@
-//! The settings of the widgets: `~/.config/zebar/custom-zebar-config.json`. What can be
+//! The settings of the widgets: `~/.config/zebar/zebar-rogiersj-glaze.json`. What can be
 //! in there, and the defaults, come from `config.schema.json`.
 
 use std::path::{Path, PathBuf};
@@ -55,7 +55,7 @@ pub fn run(action: Action) -> Result<Value> {
 }
 
 fn path() -> Result<PathBuf> {
-    Ok(files::home()?.join(".config").join("zebar").join("custom-zebar-config.json"))
+    Ok(files::home()?.join(".config").join("zebar").join("zebar-rogiersj-glaze.json"))
 }
 
 fn lock<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {

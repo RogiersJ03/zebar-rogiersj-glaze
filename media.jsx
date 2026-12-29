@@ -9,7 +9,7 @@ import {
 } from './media.js';
 import {
   button, details, flexiblePopup, footer, message, plainButton, primaryButton, select,
-} from './popup-styles.js';
+} from './ui-styles.js';
 import { createPopup } from './shared.js';
 
 const visibleRows = 3; // Of each list. The rest can be scrolled to.
