@@ -6,13 +6,11 @@
   "tags": ["topbar", "glazewm", "windows", "media", "audio", "github", "azure-devops", "calendar"],
   "previewImages": [
     "./resources/preview-1-overview.png",
-    "./resources/preview-2-media.png",
-    "./resources/preview-3-github.png",
-    "./resources/preview-4-github-actions.png",
-    "./resources/preview-5-azure-devops.png",
-    "./resources/preview-6-pipelines.png",
-    "./resources/preview-7-health.png",
-    "./resources/preview-8-calendar.png"
+    "./resources/preview-2-github.png",
+    "./resources/preview-3-github-actions.png",
+    "./resources/preview-4-azure-devops.png",
+    "./resources/preview-5-pipelines.png",
+    "./resources/preview-6-health.png"
   ],
   "repositoryUrl": "https://github.com/RogiersJ03/zebar-rogiersj-glaze",
   "widgets": [
