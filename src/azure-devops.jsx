@@ -5,6 +5,10 @@ import {
   parseOrganization, removeOrganization, saveOrganization,
 } from './azure-devops.js';
 import { openLink, stopHelper } from './helper.js';
+import { createPipelines, getPipelineRuns, getProjects, getRunningPipelines, pipelineErrors } from './pipelines.js';
+import { PipelineManager } from './pipelines.jsx';
+import { createSeenFailures, getNewFailures, sortRuns } from './runs.js';
+import { RunList } from './runs.jsx';
 import {
   button, buttonGroup, content, details, footer, formActions, header as headerStyle, heading, input, itemButton, itemIcon,
   itemTitle, manageRow, message, popup, primaryButton, refreshIcon, select, tabButton,
@@ -16,6 +20,12 @@ const tabs = [
   { id: 'reviews', label: 'Reviews', empty: 'No pull requests to review.' },
   { id: 'mine', label: 'My PRs', empty: 'You have no pull requests.' },
   { id: 'work', label: 'Work items', empty: 'No work items are assigned to you.' },
+  { id: 'pipelines', label: 'Pipelines' },
+];
+
+// What is in the tab for pipelines.
+const views = [
+  { id: 'runs', label: 'Runs' },
   { id: 'approvals', label: 'Approvals', empty: 'No approvals.' },
 ];
 
@@ -166,7 +176,7 @@ function Organizations(props) {
         <label for="token">Token for this organization</label>
         <input ref={tokenInput} id="token" class={input} type="password" autocomplete="off" spellcheck={false} />
         <p class="text-xs text-muted">
-          Read access to Code, Work Items, and Project and Team. For approvals, also Build and Release.
+          Read access to Code, Work Items, and Project and Team. For pipelines, also Build and Release.
         </p>
         <Show when={error()}><p class="text-danger" role="alert">{error()}</p></Show>
         <div class={formActions}>
@@ -181,10 +191,12 @@ function Organizations(props) {
 function AzureDevops() {
   const [devops, refreshDevops] = createDevops();
   const [organization, setOrganization] = createSignal('');
+  const [pipelines, refreshPipelines] = createPipelines();
   const [tab, setTab] = createSignal('reviews');
+  const [view, setView] = createSignal('runs');
   const [filter, setFilter] = createSignal('active');
   const [page, setPage] = createSignal(1);
-  const [managing, setManaging] = createSignal(false);
+  const [managing, setManaging] = createSignal(null); // 'organizations' or 'pipelines'.
   // The results of every page that was opened, by `getKey`.
   const [results, setResults] = createSignal({});
   const [refreshing, setRefreshing] = createSignal(false);
@@ -195,16 +207,29 @@ function AzureDevops() {
   let generation = 0;
 
   const organizations = () => devops().organizations ?? [];
-  const isManaging = () => managing() || devops().organizations?.length === 0;
-  const query = createMemo(() => ({ organization: organization(), tab: tab(), filter: filter(), page: page() }));
+  const manager = () => devops().organizations?.length === 0 ? 'organizations' : managing();
+  // The list that the helper is asked for. Runs are loaded for the bar too, so those aren't one.
+  const list = () => tab() === 'pipelines' ? view() : tab();
+  const isRuns = () => list() === 'runs';
+  const runs = createMemo(() => sortRuns(getPipelineRuns(pipelines(), organization())));
+  const running = () => getRunningPipelines(pipelines(), organization());
+  const [seen, refreshSeen] = createSeenFailures('pipelines-seen', runs);
+  const query = createMemo(() => ({ organization: organization(), tab: list(), filter: filter(), page: page() }));
   const getKey = ({ organization, tab, filter, page }) => [organization, tab, filter, page].join('|');
   const result = () => results()[getKey(query())];
-  const loading = () => !result() || refreshing();
+  const loading = () => refreshing() || (!isRuns() && !result());
   const errors = () => result()?.errors ?? [];
   const selected = () => organizations().filter(({ name }) => !organization() || name === organization());
 
+  const counts = {
+    reviews: () => countWaiting(selected(), 'reviews'),
+    pipelines: () => countWaiting(selected(), 'approvals'),
+    approvals: () => countWaiting(selected(), 'approvals'),
+    runs: () => running().length,
+  };
+
   const getLabel = ({ id, label }) => {
-    const count = ['reviews', 'approvals'].includes(id) ? countWaiting(selected(), id) : 0;
+    const count = counts[id]?.();
     return count ? `${label} (${count})` : label;
   };
 
@@ -226,11 +251,16 @@ function AzureDevops() {
   }
 
   createEffect(() => {
-    if (organizations().length && !isManaging() && !result()) void load(query());
+    if (organizations().length && !manager() && !isRuns() && !result()) void load(query());
+  });
+
+  // Failures that are on the screen are no longer news.
+  createEffect(() => {
+    if (isRuns() && !manager() && runs().length) void refreshSeen();
   });
 
   // Every other choice starts at the first page again.
-  createEffect(on([organization, tab, filter], () => setPage(1), { defer: true }));
+  createEffect(on([organization, list, filter], () => setPage(1), { defer: true }));
 
   createEffect(on(pageSize, () => {
     setPage(1);
@@ -242,13 +272,14 @@ function AzureDevops() {
     setRefreshing(true);
     setPage(1);
     clearResults();
-    await refreshDevops(); // Also updates the badge in the bar.
+    // These also update the icon in the bar.
+    await Promise.all([refreshDevops(), isRuns() && refreshPipelines()]);
     setRefreshing(false);
   }
 
   async function handleChanged() {
     clearResults();
-    await refreshDevops();
+    await Promise.all([refreshDevops(), refreshPipelines()]);
     if (!organizations().some(({ name }) => name === organization())) setOrganization('');
   }
 
@@ -256,14 +287,14 @@ function AzureDevops() {
     const { value } = event.currentTarget;
     if (value === manageOption) {
       event.currentTarget.value = organization();
-      setManaging(true);
+      setManaging('organizations');
     } else {
       setOrganization(value);
     }
   }
 
   function fixOrganization() {
-    setManaging(true);
+    setManaging('organizations');
     void refreshDevops(); // The list could have found a problem that the badge hasn't yet.
   }
 
@@ -280,23 +311,64 @@ function AzureDevops() {
 
   onMount(() => {
     if (!devops().organizations || devops().error) void refresh();
+    if (!pipelines().pipelines || pipelines().error) void refreshPipelines();
   });
+
+  const getEmptyRuns = () => {
+    if (!pipelines().pipelines) return pipelines().error ? '' : 'Loading…';
+    if (!pipelines().pipelines.length) {
+      return (
+        <>
+          <p class="mb-2">Choose the pipelines that you want to see.</p>
+          <button type="button" class={primaryButton} onClick={() => setManaging('pipelines')}>Choose pipelines</button>
+        </>
+      );
+    }
+    return getProjects(pipelines(), organization()).some(project => !project.error) ? 'No pipelines have run yet.' : '';
+  };
+
+  const Runs = () => (
+    <RunList
+      // The name of the project is enough, unless it can be in more than one organization.
+      runs={runs().map(run => ({ ...run, place: !organization() && organizations().length > 1 ? run.repo : run.project }))}
+      source={organization()}
+      empty={getEmptyRuns()}
+      busy={refreshing()}
+      onOpen={run => openPage(getItemUrl({ kind: 'pipeline', organization: run.organization, project: run.project, runId: run.id }))}
+    >
+      <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
+      <For each={getProjects(pipelines(), organization()).filter(project => project.error)}>{({ name, error }) => (
+        <p class="px-2 py-1 text-center text-danger">
+          {name}: {pipelineErrors[error]}
+          <Show when={error !== 'unavailable'}>
+            {' '}<button type="button" class={button} onClick={() => error === 'not-found' ? setManaging('pipelines') : fixOrganization()}>Fix</button>
+          </Show>
+        </p>
+      )}</For>
+      <Show when={pipelines().error}><p class={message}>{pipelineErrors[pipelines().error]}</p></Show>
+    </RunList>
+  );
 
   return (
     <main class={popup} aria-label="Azure DevOps">
       <Show
-        when={!isManaging()}
+        when={!manager()}
         fallback={(
           <>
             <header class={header}>
-              <h1 class={heading}>Organizations</h1>
+              <h1 class={heading}>{manager() === 'pipelines' ? 'Pipelines' : 'Organizations'}</h1>
               <Show when={organizations().length > 0}>
-                <button type="button" class={button} onClick={() => setManaging(false)}>‹ Back</button>
+                <button type="button" class={button} onClick={() => setManaging(null)}>‹ Back</button>
               </Show>
             </header>
             <div class={content}>
               <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
-              <Organizations organizations={organizations()} onOpen={openPage} onChanged={handleChanged} />
+              <Show
+                when={manager() === 'pipelines'}
+                fallback={<Organizations organizations={organizations()} onOpen={openPage} onChanged={handleChanged} />}
+              >
+                <PipelineManager pipelines={pipelines().pipelines ?? []} onChanged={refreshPipelines} />
+              </Show>
             </div>
           </>
         )}
@@ -317,65 +389,87 @@ function AzureDevops() {
           </div>
           <div class={`${buttonGroup} basis-full`}>
             <For each={tabs}>{item => (
-              <button type="button" class={tabButton} aria-pressed={tab() === item.id} onClick={() => setTab(item.id)}>{getLabel(item)}</button>
+              <button type="button" class={tabButton} aria-pressed={tab() === item.id} onClick={() => setTab(item.id)}>
+                {getLabel(item)}
+                <Show when={item.id === 'pipelines' && !isRuns() && getNewFailures(runs(), seen()).length > 0}>
+                  {' '}<i class="nf nf-md-close_circle text-danger" aria-hidden="true"></i>
+                  <span class="sr-only">New failures</span>
+                </Show>
+              </button>
             )}</For>
           </div>
-          <div class={`${buttonGroup} basis-full`}>
-            <button type="button" class={tabButton} aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
-            <button type="button" class={tabButton} aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
+          <div class="flex basis-full justify-between">
+            <Show when={tab() === 'pipelines'}>
+              <div class={buttonGroup}>
+                <For each={views}>{item => (
+                  <button type="button" class={tabButton} aria-pressed={view() === item.id} onClick={() => setView(item.id)}>{getLabel(item)}</button>
+                )}</For>
+              </div>
+            </Show>
+            <Show
+              when={!isRuns()}
+              fallback={<button type="button" class={button} onClick={() => setManaging('pipelines')}>Manage</button>}
+            >
+              <div class={buttonGroup}>
+                <button type="button" class={tabButton} aria-pressed={filter() === 'active'} onClick={() => setFilter('active')}>Active</button>
+                <button type="button" class={tabButton} aria-pressed={filter() === 'all'} onClick={() => setFilter('all')}>All</button>
+              </div>
+            </Show>
           </div>
         </header>
 
-        <div class={content} aria-live="polite" aria-busy={loading()}>
-          <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
-          <For each={errors()}>{({ organization, error }) => (
-            <p class="px-2 py-1 text-center text-danger">
-              {organization}: {devopsErrors[error]}
-              <Show when={error !== 'unavailable'}>
-                {' '}<button type="button" class={button} onClick={fixOrganization}>Fix</button>
-              </Show>
-            </p>
-          )}</For>
-          <Show when={result()?.error ?? (!result() && !refreshing() && devops().error)}>
-            <p class={message}>{devopsErrors.unavailable}</p>
-          </Show>
-          <Show
-            when={result()?.items}
-            fallback={<Show when={!result() && (refreshing() || !devops().error)}><p class={message}>Loading…</p></Show>}
-          >
-            <Show
-              when={result().items.length > 0}
-              fallback={<Show when={!errors().length}><p class={message}>{tabs.find(({ id }) => id === tab()).empty}</p></Show>}
-            >
-              <ul>
-                <For each={result().items}>{item => {
-                  const isWaiting = () => tab() === 'reviews' ? item.waiting : tab() === 'approvals' && item.status === 'pending';
-                  return (
-                  <li>
-                    <button
-                      type="button"
-                      class={`${itemButton} h-10.5 ${isWaiting() ? '' : 'text-muted'}`}
-                      title={[item.title, item.author && `by ${item.author}`].filter(Boolean).join('\n')}
-                      onClick={() => openPage(getItemUrl(item))}
-                    >
-                      <i class={`nf ${icons[item.kind]} ${itemIcon} ${isWaiting() ? 'text-accent' : ''}`} aria-hidden="true"></i>
-                      <span class={`${itemTitle} ${isWaiting() ? 'font-semibold' : ''}`}>{item.title}</span>
-                      <span class={details}>{getDetails(item, tab(), !organization() && organizations().length > 1)}</span>
-                      <span class="text-xs text-muted">{formatAge(item.date)}</span>
-                    </button>
-                  </li>
-                  );
-                }}</For>
-              </ul>
+        <Show when={!isRuns()} fallback={<Runs />}>
+          <div class={content} aria-live="polite" aria-busy={loading()}>
+            <Show when={openError()}><p class={message}>Could not open your browser.</p></Show>
+            <For each={errors()}>{({ organization, error }) => (
+              <p class="px-2 py-1 text-center text-danger">
+                {organization}: {devopsErrors[error]}
+                <Show when={error !== 'unavailable'}>
+                  {' '}<button type="button" class={button} onClick={fixOrganization}>Fix</button>
+                </Show>
+              </p>
+            )}</For>
+            <Show when={result()?.error ?? (!result() && !refreshing() && devops().error)}>
+              <p class={message}>{devopsErrors.unavailable}</p>
             </Show>
-          </Show>
-        </div>
+            <Show
+              when={result()?.items}
+              fallback={<Show when={!result() && (refreshing() || !devops().error)}><p class={message}>Loading…</p></Show>}
+            >
+              <Show
+                when={result().items.length > 0}
+                fallback={<Show when={!errors().length}><p class={message}>{[...tabs, ...views].find(({ id }) => id === list()).empty}</p></Show>}
+              >
+                <ul>
+                  <For each={result().items}>{item => {
+                    const isWaiting = () => list() === 'reviews' ? item.waiting : list() === 'approvals' && item.status === 'pending';
+                    return (
+                    <li>
+                      <button
+                        type="button"
+                        class={`${itemButton} h-10.5 ${isWaiting() ? '' : 'text-muted'}`}
+                        title={[item.title, item.author && `by ${item.author}`].filter(Boolean).join('\n')}
+                        onClick={() => openPage(getItemUrl(item))}
+                      >
+                        <i class={`nf ${icons[item.kind]} ${itemIcon} ${isWaiting() ? 'text-accent' : ''}`} aria-hidden="true"></i>
+                        <span class={`${itemTitle} ${isWaiting() ? 'font-semibold' : ''}`}>{item.title}</span>
+                        <span class={details}>{getDetails(item, list(), !organization() && organizations().length > 1)}</span>
+                        <span class="text-xs text-muted">{formatAge(item.date)}</span>
+                      </button>
+                    </li>
+                    );
+                  }}</For>
+                </ul>
+              </Show>
+            </Show>
+          </div>
 
-        <footer class={footer}>
-          <button type="button" class={button} disabled={loading() || page() === 1} onClick={() => setPage(page() - 1)}>‹ Previous</button>
-          <span>Page {page()}{result()?.pageCount ? ` of ${result().pageCount}` : ''}</span>
-          <button type="button" class={button} disabled={loading() || !result()?.hasMore} onClick={() => setPage(page() + 1)}>Next ›</button>
-        </footer>
+          <footer class={footer}>
+            <button type="button" class={button} disabled={loading() || page() === 1} onClick={() => setPage(page() - 1)}>‹ Previous</button>
+            <span>Page {page()}{result()?.pageCount ? ` of ${result().pageCount}` : ''}</span>
+            <button type="button" class={button} disabled={loading() || !result()?.hasMore} onClick={() => setPage(page() + 1)}>Next ›</button>
+          </footer>
+        </Show>
       </Show>
     </main>
   );

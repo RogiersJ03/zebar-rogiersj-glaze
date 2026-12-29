@@ -1,88 +1,16 @@
-import { createEffect, createMemo, createSignal, For, onCleanup, onMount, Show } from 'solid-js';
+import { createEffect, createMemo, createSignal, For, onMount, Show } from 'solid-js';
 import {
-  actionsErrors, findRepositories, formatDuration, getOwner, getProgress, getRuns, getRunUrl, getTokenUrl, isFailed,
-  isRunning, isSame, isTemporary, isUnfinished, needsToken, parseOwner, parseRepository, removeRepository, removeToken,
-  saveRepository, saveToken,
+  actionsErrors, findRepositories, getOwner, getRuns, getRunUrl, getTokenUrl, isSame, isTemporary, needsToken,
+  parseOwner, parseRepository, removeRepository, removeToken, saveRepository, saveToken,
 } from './github-actions.js';
+import { createChange, ManageRow, RemoveButton } from './manage.jsx';
+import { sortRuns } from './runs.js';
+import { RunList } from './runs.jsx';
 import {
-  button, buttonGroup, content, details, footer, formActions, header as headerStyle, input, itemButton, itemIcon,
-  itemTitle, manageRow, message, primaryButton, refreshIcon, spinner, tabButton,
+  button, buttonGroup, content, formActions, header as headerStyle, input, message, primaryButton, refreshIcon, tabButton,
 } from './ui-styles.js';
-import { createSetting } from './settings.js';
-import { formatAge } from './shared.js';
 
 const header = `${headerStyle} flex-wrap gap-1.5`;
-
-function getIcon(run) {
-  if (isUnfinished(run)) return 'nf-md-clock_outline text-accent';
-  if (isFailed(run)) return 'nf-md-close_circle text-danger';
-  if (run.conclusion === 'success') return 'nf-md-check_circle text-success';
-  return 'nf-md-minus_circle_outline';
-}
-
-function getTooltip(run) {
-  const { step } = run.progress ?? {};
-  return [
-    run.title,
-    run.branch && `Branch ${run.branch}`,
-    step?.name && `${step.job}: ${step.name}`,
-  ].filter(Boolean).join('\n');
-}
-
-// Asks for a second click before it removes something.
-function RemoveButton(props) {
-  const [asked, setAsked] = createSignal(false);
-
-  function handleClick() {
-    if (asked()) props.onRemove();
-    setAsked(!asked());
-  }
-
-  return (
-    <button
-      type="button"
-      class={`${button} col-[4] row-[1/3] text-muted`}
-      aria-label={`${asked() ? 'Confirm removing' : 'Remove'} ${props.name}`}
-      disabled={props.disabled}
-      onClick={handleClick}
-      onBlur={() => setAsked(false)}
-    >
-      {asked() ? 'Remove?' : '×'}
-    </button>
-  );
-}
-
-// A repository or an account, with its buttons as children.
-function Row(props) {
-  return (
-    <li class={manageRow}>
-      <i class={`nf row-[1/3] text-[16px] ${props.error ? 'nf-md-alert_circle text-danger' : 'nf-md-check_circle text-success'}`} aria-hidden="true"></i>
-      <span class="truncate" title={props.name}>{props.name}</span>
-      <span class={`col-[2] row-[2] truncate text-xs ${props.error ? 'text-danger' : 'text-muted'}`} title={actionsErrors[props.error]}>
-        {actionsErrors[props.error] ?? props.status}
-      </span>
-      {props.children}
-    </li>
-  );
-}
-
-// Runs one change at a time, and remembers what went wrong.
-function createChange(onChanged) {
-  const [error, setError] = createSignal(null);
-  const [busy, setBusy] = createSignal(false);
-
-  async function run(change) {
-    setError(null);
-    setBusy(true);
-    const code = await change();
-    if (code) setError(code);
-    else await onChanged();
-    setBusy(false);
-    return !code;
-  }
-
-  return { error, setError, busy, run };
-}
 
 // The users and organizations that have a token. `initial` is the one to ask a new token for.
 function Accounts(props) {
@@ -144,10 +72,10 @@ function Accounts(props) {
     <>
       <ul>
         <For each={props.owners}>{owner => (
-          <Row name={owner} error={getError(owner)} status={props.found ? 'Connected' : 'Checking…'}>
+          <ManageRow name={owner} error={actionsErrors[getError(owner)]} status={props.found ? 'Connected' : 'Checking…'}>
             <button type="button" class={`${button} row-[1/3] text-muted`} disabled={busy()} onClick={() => replaceToken(owner)}>New token</button>
             <RemoveButton name={owner} disabled={busy()} onRemove={() => run(() => removeToken(owner))} />
-          </Row>
+          </ManageRow>
         )}</For>
       </ul>
       <form class="my-3 grid gap-2" onSubmit={submit}>
@@ -204,12 +132,12 @@ function Repositories(props) {
     <>
       <ul>
         <For each={props.repositories}>{repository => (
-          <Row name={repository.name} error={repository.error} status={repository.hasToken ? 'Connected' : 'Connected, public'}>
+          <ManageRow name={repository.name} error={actionsErrors[repository.error]} status={repository.hasToken ? 'Connected' : 'Connected, public'}>
             <Show when={needsToken(repository.error)}>
               <button type="button" class={`${button} col-[3] row-[1/3] text-muted`} disabled={busy()} onClick={() => props.onFix(repository.name)}>New token</button>
             </Show>
             <RemoveButton name={repository.name} disabled={busy()} onRemove={() => run(() => removeRepository(repository.name))} />
-          </Row>
+          </ManageRow>
         )}</For>
       </ul>
       <form class="my-3 grid gap-2" onSubmit={submit}>
@@ -347,28 +275,17 @@ function Manager(props) {
 export function Actions(props) {
   const [managing, setManaging] = createSignal(false);
   const [fix, setFix] = createSignal('');
-  const [page, setPage] = createSignal(1);
   const [refreshing, setRefreshing] = createSignal(false);
-  const [now, setNow] = createSignal(Date.now());
-  const pageSize = createSetting(({ popups }) => popups.itemsPerPage);
 
   const actions = () => props.actions;
   const repositories = () => actions().repositories ?? [];
   const isManaging = () => managing() || actions().repositories?.length === 0;
   const failures = () => repositories().filter(repository => repository.error);
-  const runs = createMemo(() => getRuns(actions()));
-  const pageCount = () => Math.max(1, Math.ceil(runs().length / pageSize()));
-  // The list can shrink while the popup is open.
-  const currentPage = () => Math.min(page(), pageCount());
-  const items = () => runs().slice((currentPage() - 1) * pageSize(), currentPage() * pageSize());
+  const runs = createMemo(() => sortRuns(getRuns(actions())));
 
-  const timer = setInterval(() => setNow(Date.now()), 1000);
-  onCleanup(() => clearInterval(timer));
-
-  function getTime(run) {
-    if (isRunning(run)) return formatDuration(now() - new Date(run.startedAt));
-    if (isUnfinished(run)) return formatAge(run.startedAt);
-    return `${formatDuration(new Date(run.updatedAt) - new Date(run.startedAt))} · ${formatAge(run.updatedAt)}`;
+  function getEmpty() {
+    if (!actions().repositories) return actions().error ? '' : 'Loading…';
+    return failures().length < repositories().length ? 'No workflows have run yet.' : '';
   }
 
   async function refresh() {
@@ -424,7 +341,7 @@ export function Actions(props) {
         </div>
       </header>
 
-      <div class={content} aria-busy={refreshing()}>
+      <RunList runs={runs()} empty={getEmpty()} busy={refreshing()} onOpen={run => props.onOpen(getRunUrl(run))}>
         {props.children}
         <For each={failures()}>{({ name, error }) => (
           <p class="px-2 py-1 text-center text-danger">
@@ -435,45 +352,7 @@ export function Actions(props) {
           </p>
         )}</For>
         <Show when={actions().error}><p class={message}>{actionsErrors[actions().error]}</p></Show>
-        <Show
-          when={actions().repositories}
-          fallback={<Show when={!actions().error}><p class={message}>Loading…</p></Show>}
-        >
-          <Show
-            when={items().length > 0}
-            fallback={<Show when={failures().length < repositories().length}><p class={message}>No workflows have run yet.</p></Show>}
-          >
-            <ul>
-              <For each={items()}>{run => (
-                <li>
-                  <button
-                    type="button"
-                    class={`${itemButton} h-10.5 ${isUnfinished(run) ? '' : 'text-muted'}`}
-                    title={getTooltip(run)}
-                    onClick={() => props.onOpen(getRunUrl(run))}
-                  >
-                    <i
-                      class={run.status === 'in_progress'
-                        ? `${spinner} size-3.5 row-[1/3] justify-self-center text-accent`
-                        : `nf ${getIcon(run)} ${itemIcon} text-center leading-none`}
-                      aria-hidden="true"
-                    ></i>
-                    <span class={`${itemTitle} ${isUnfinished(run) ? 'font-semibold' : ''}`}>{run.title}</span>
-                    <span class={details}>{[getProgress(run), run.workflow, run.repo].filter(Boolean).join(' · ')}</span>
-                    <span class="text-xs text-muted tabular-nums">{getTime(run)}</span>
-                  </button>
-                </li>
-              )}</For>
-            </ul>
-          </Show>
-        </Show>
-      </div>
-
-      <footer class={footer}>
-        <button type="button" class={button} disabled={currentPage() === 1} onClick={() => setPage(currentPage() - 1)}>‹ Previous</button>
-        <span>Page {currentPage()} of {pageCount()}</span>
-        <button type="button" class={button} disabled={currentPage() === pageCount()} onClick={() => setPage(currentPage() + 1)}>Next ›</button>
-      </footer>
+      </RunList>
     </Show>
   );
 }

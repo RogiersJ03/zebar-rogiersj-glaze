@@ -1,9 +1,10 @@
 import { createEffect, createMemo, createSignal, For, on, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
-import { createActions, createSeenFailures, getNewFailures, getRunning } from './github-actions.js';
+import { createActions, getRunning, getRuns } from './github-actions.js';
 import { Actions } from './github-actions.jsx';
 import { createUnread, errorMessages, fetchAllPage, getWebUrl, saveToken } from './github.js';
 import { openLink, stopHelper } from './helper.js';
+import { createSeenFailures, getNewFailures } from './runs.js';
 import {
   button, buttonGroup, content, details, footer, formActions, header, input as inputStyle, itemButton, itemIcon,
   itemTitle, message, popup, primaryButton, refreshIcon, tabButton,
@@ -251,7 +252,7 @@ function Github() {
   const [section, setSection] = createSignal('notifications');
   const [openError, setOpenError] = createSignal(false);
   const [actions, refreshActions] = createActions();
-  const [seen, refreshSeen] = createSeenFailures(actions);
+  const [seen, refreshSeen] = createSeenFailures('github-actions-seen', () => getRuns(actions()));
   const closePopup = createPopup(stopHelper);
 
   async function openPage(url) {
@@ -272,7 +273,7 @@ function Github() {
           {label}
           <Show when={id === 'actions'}>
             {getRunning(actions()).length > 0 ? ` (${getRunning(actions()).length})` : ''}
-            <Show when={section() !== id && getNewFailures(actions(), seen()).length > 0}>
+            <Show when={section() !== id && getNewFailures(getRuns(actions()), seen()).length > 0}>
               {' '}<i class="nf nf-md-close_circle text-danger" aria-hidden="true"></i>
               <span class="sr-only">New failures</span>
             </Show>

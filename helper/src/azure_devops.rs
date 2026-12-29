@@ -14,9 +14,9 @@ use serde_json::{json, Value};
 
 use crate::{config, net, secrets, text, Result};
 
-const API: &str = "https://dev.azure.com";
+pub const API: &str = "https://dev.azure.com";
 const RELEASE_API: &str = "https://vsrm.dev.azure.com";
-const VERSION: &str = "api-version=7.1";
+pub const VERSION: &str = "api-version=7.1";
 const ANONYMOUS_ID: &str = "aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa";
 const CHUNK_SIZE: usize = 100;
 const MAX_WORK_ITEMS: usize = 1000;
@@ -51,27 +51,40 @@ pub enum Filter {
     All,
 }
 
-struct Organization {
-    name: String,
+pub struct Organization {
+    pub name: String,
     user_id: String,
     token: String,
-    projects: Vec<Project>,
-    error: Option<&'static str>,
+    pub projects: Vec<Project>,
+    pub error: Option<&'static str>,
 }
 
 impl Organization {
     fn new(name: String, token: String, error: Option<&'static str>) -> Self {
         Self { name, user_id: String::new(), token, projects: Vec::new(), error }
     }
+
+    /// Only reads its token, without checking whether that works.
+    pub fn read(name: String) -> Self {
+        // The settings can have anything, and the name becomes part of an address.
+        if !is_name(&name) {
+            return Self::new(name, String::new(), Some("no-organization"));
+        }
+        match secrets::read(&account(&name)) {
+            Ok(Some(token)) => Self::new(name, token, None),
+            Ok(None) => Self::new(name, String::new(), Some("no-token")),
+            Err(_) => Self::new(name, String::new(), Some("no-store")),
+        }
+    }
 }
 
-struct Project {
-    id: String,
-    name: String,
+pub struct Project {
+    pub id: String,
+    pub name: String,
 }
 
 #[derive(Clone, Copy, PartialEq)]
-enum Kind {
+pub enum Kind {
     Pull,
     Work,
     Pipeline,
@@ -80,21 +93,21 @@ enum Kind {
     Other,
 }
 
-struct Request {
+pub struct Request {
     /// The index of the organization.
-    organization: usize,
+    pub organization: usize,
     url: String,
     kind: Kind,
-    project: String,
+    pub project: String,
     limit: usize,
     body: Option<Value>,
     /// 0 without a usable response.
-    status: u16,
-    json: Value,
+    pub status: u16,
+    pub json: Value,
 }
 
 impl Request {
-    fn new(organization: usize, url: String, kind: Kind) -> Self {
+    pub fn new(organization: usize, url: String, kind: Kind) -> Self {
         Self {
             organization,
             url,
@@ -107,7 +120,7 @@ impl Request {
         }
     }
 
-    fn values(&self) -> impl Iterator<Item = &Value> {
+    pub fn values(&self) -> impl Iterator<Item = &Value> {
         self.json["value"].as_array().into_iter().flatten().filter(|value| !value.is_null())
     }
 }
@@ -125,7 +138,13 @@ pub fn run(action: Action) -> Result<Value> {
                 return Ok(json!({ "error": "no-store" }));
             }
             let is_other = |other: &Value| !text(other).eq_ignore_ascii_case(&name);
-            Ok(change_names(|names| names.retain(is_other)))
+            Ok(change_settings(|devops| {
+                names_in(devops)?.retain(is_other);
+                if let Some(pipelines) = devops.get_mut("pipelines").and_then(Value::as_array_mut) {
+                    pipelines.retain(|pipeline| is_other(&pipeline["organization"]));
+                }
+                Ok(())
+            }))
         }
         Action::Badge => Ok(badge(&client, connect(&client, names, ""))),
         Action::List { organization, tab, filter, page } => {
@@ -142,14 +161,13 @@ fn account(organization: &str) -> String {
     format!("azure-devops-{}", organization.to_lowercase())
 }
 
-/// Changes the names of the organizations in the settings. Their tokens aren't in there.
-fn change_names(change: impl FnOnce(&mut Vec<Value>)) -> Value {
+type Settings = serde_json::Map<String, Value>;
+
+/// Changes the settings of Azure DevOps. The tokens aren't in there.
+pub fn change_settings(change: impl FnOnce(&mut Settings) -> Result<()>) -> Value {
     let result = config::change(|file| {
         let devops = file.entry("azureDevops").or_insert_with(|| json!({}));
-        let devops = devops.as_object_mut().ok_or("The Azure DevOps settings are not valid.")?;
-        let names = devops.entry("organizations").or_insert_with(|| json!([]));
-        change(names.as_array_mut().ok_or("The organizations are not a list.")?);
-        Ok(())
+        change(devops.as_object_mut().ok_or("The Azure DevOps settings are not valid.")?)
     });
     match result {
         Ok(()) => json!({ "saved": true }),
@@ -157,7 +175,12 @@ fn change_names(change: impl FnOnce(&mut Vec<Value>)) -> Value {
     }
 }
 
-fn is_name(name: &str) -> bool {
+fn names_in(devops: &mut Settings) -> Result<&mut Vec<Value>> {
+    let names = devops.entry("organizations").or_insert_with(|| json!([])).as_array_mut();
+    Ok(names.ok_or("The organizations are not a list.")?)
+}
+
+pub fn is_name(name: &str) -> bool {
     !name.starts_with('-')
         && !name.is_empty()
         && name.chars().all(|character| character.is_ascii_alphanumeric() || character == '-')
@@ -179,7 +202,10 @@ fn save(
     }
     // First the settings: a token without its organization could not be removed again.
     if !names.any(|other| other.eq_ignore_ascii_case(name)) {
-        let result = change_names(|names| names.push(name.into()));
+        let result = change_settings(|devops| {
+            names_in(devops)?.push(name.into());
+            Ok(())
+        });
         if !result["error"].is_null() {
             return Ok(result);
         }
@@ -191,24 +217,14 @@ fn save(
 }
 
 /// Reads the tokens and the projects of the organizations, or only of the one with `name`.
-fn connect(
+pub fn connect(
     client: &Client,
     names: impl Iterator<Item = String>,
     name: &str,
 ) -> Vec<Organization> {
     let mut organizations: Vec<_> = names
         .filter(|other| name.is_empty() || other.eq_ignore_ascii_case(name))
-        .map(|name| {
-            // The settings can have anything, and the name becomes part of an address.
-            if !is_name(&name) {
-                return Organization::new(name, String::new(), Some("no-organization"));
-            }
-            match secrets::read(&account(&name)) {
-                Ok(Some(token)) => Organization::new(name, token, None),
-                Ok(None) => Organization::new(name, String::new(), Some("no-token")),
-                Err(_) => Organization::new(name, String::new(), Some("no-store")),
-            }
-        })
+        .map(Organization::read)
         .collect();
     find_projects(client, &mut organizations);
     organizations
@@ -252,12 +268,12 @@ fn find_user(user: &Request, projects: u16) -> std::result::Result<String, &'sta
     }
 }
 
-fn connected(organizations: &[Organization]) -> impl Iterator<Item = (usize, &Organization)> {
+pub fn connected(organizations: &[Organization]) -> impl Iterator<Item = (usize, &Organization)> {
     organizations.iter().enumerate().filter(|(_, organization)| organization.error.is_none())
 }
 
 /// Sends the requests, several at once, and sets the status and the JSON of each.
-fn send(client: &Client, organizations: &[Organization], requests: &mut [Request]) {
+pub fn send(client: &Client, organizations: &[Organization], requests: &mut [Request]) {
     let count = requests.len().min(MAX_CONNECTIONS);
     let next = AtomicUsize::new(0);
     let slots: Vec<_> = requests.iter_mut().map(Mutex::new).collect();
@@ -290,7 +306,7 @@ fn send_one(client: &Client, token: &str, request: &Request) -> (u16, Value) {
 
 /// What went wrong for an organization whose token was accepted, if anything. Projects
 /// can have Repos or Pipelines turned off, so some may refuse as long as others answer.
-fn failure<'a>(requests: impl Iterator<Item = &'a Request>) -> Option<&'static str> {
+pub fn failure<'a>(requests: impl Iterator<Item = &'a Request>) -> Option<&'static str> {
     let statuses: Vec<_> = requests.map(|request| request.status).collect();
     if statuses.iter().any(|status| matches!(status, 203 | 302 | 401)) {
         Some("forbidden")

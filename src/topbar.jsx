@@ -4,10 +4,12 @@ import { render } from 'solid-js/web';
 import { createProvider, startWidget, startWidgetPreset } from 'zebar';
 import { countWaiting, createDevops, devopsErrors } from './azure-devops.js';
 import { createUnread, errorMessages } from './github.js';
-import { actionsErrors, createActions, createSeenFailures, getNewFailures, getRunning } from './github-actions.js';
+import { actionsErrors, createActions, getRunning, getRuns } from './github-actions.js';
 import { createHealth, healthErrors } from './health.js';
 import { internet } from './internet.js';
 import { createTitleSetting, getMainMedia, mediaState, sendMedia } from './media.js';
+import { createPipelines, getPipelineRuns, getProjects, getRunningPipelines, pipelineErrors } from './pipelines.js';
+import { createSeenFailures, getNewFailures } from './runs.js';
 import { focusRing, spinner } from './ui-styles.js';
 import { createSetting, editSettings, settingsError } from './settings.js';
 import pack from '../zpack.json';
@@ -186,6 +188,17 @@ function getBatteryDetails(percent, battery) {
   ].filter(Boolean).join('\n');
 }
 
+// The mark on an icon for its runs. One for both, as there is little space: red when something failed.
+function getRunsMark(running, failed) {
+  if (running.length > 0) return `${spinner} size-2.5 ${failed.length > 0 ? 'text-danger' : 'text-accent'}`;
+  return failed.length > 0 && 'nf nf-md-close_circle text-sm leading-none text-danger';
+}
+
+const describeRuns = (running, failed) => [
+  ...running.map(run => `Running: ${run.workflow} in ${run.repo}`),
+  ...failed.map(run => `Failed: ${run.workflow} in ${run.repo}`),
+];
+
 // A button with an icon, and what is next to it.
 // `mark` is a class for something small on the corner of the icon.
 function IconWidget(props) {
@@ -229,8 +242,10 @@ function App() {
   const isBatteryLow = () => batteryPercent() < lowBatteryThreshold;
   const [unread, refreshUnread] = createUnread();
   const [actions, , refreshActionsIfDue] = createActions();
-  const [seenFailures] = createSeenFailures(actions);
+  const [seenFailures] = createSeenFailures('github-actions-seen', () => getRuns(actions()));
   const [devops, refreshDevops] = createDevops();
+  const [pipelines, , refreshPipelinesIfDue] = createPipelines();
+  const [seenPipelines] = createSeenFailures('pipelines-seen', () => getPipelineRuns(pipelines()));
   const [health, , refreshHealthIfDue] = createHealth();
   const [isTitleShown] = createTitleSetting();
   const media = createMemo(() => getMainMedia(mediaState()));
@@ -242,19 +257,13 @@ function App() {
   // Like the health checks below: this is due sooner while something runs.
   refreshEvery(({ bar }) => bar.show.github && 5, refreshActionsIfDue);
   refreshEvery(({ bar, azureDevops }) => bar.show.azureDevops && azureDevops.intervalSeconds, refreshDevops);
+  refreshEvery(({ bar }) => bar.show.azureDevops && 5, refreshPipelinesIfDue);
   // It can be due sooner than the interval, so look often. Changed settings are always due.
   refreshEvery(({ bar }) => bar.show.health && 5, refreshHealthIfDue);
 
   const runningActions = createMemo(() => getRunning(actions()));
-  const failedActions = createMemo(() => getNewFailures(actions(), seenFailures()));
+  const failedActions = createMemo(() => getNewFailures(getRuns(actions()), seenFailures()));
   const actionsProblems = () => (actions().repositories ?? []).filter(repository => repository.error);
-
-  // One mark for both, as there is little space: red when something failed.
-  function getActionsMark() {
-    const hasFailed = failedActions().length > 0;
-    if (runningActions().length > 0) return `${spinner} size-2.5 ${hasFailed ? 'text-danger' : 'text-accent'}`;
-    return hasFailed && 'nf nf-md-close_circle text-sm leading-none text-danger';
-  }
 
   function getGithubDetails() {
     if (githubError()) return 'Could not open GitHub';
@@ -262,8 +271,7 @@ function App() {
     return [
       items && `${items.length} unread GitHub notification${items.length === 1 ? '' : 's'}`,
       error && errorMessages[error],
-      ...runningActions().map(run => `Running: ${run.workflow} in ${run.repo}`),
-      ...failedActions().map(run => `Failed: ${run.workflow} in ${run.repo}`),
+      ...describeRuns(runningActions(), failedActions()),
       actions().error && `Actions: ${actionsErrors[actions().error]}`,
       ...actionsProblems().map(repository => `Actions of ${repository.name}: ${actionsErrors[repository.error]}`),
     ].filter(Boolean).join('\n') || 'GitHub';
@@ -272,6 +280,9 @@ function App() {
   const waitingReviews = () => countWaiting(devops().organizations, 'reviews');
   const waitingApprovals = () => countWaiting(devops().organizations, 'approvals');
   const waiting = () => waitingReviews() + waitingApprovals();
+  const runningPipelines = createMemo(() => getRunningPipelines(pipelines()));
+  const failedPipelines = createMemo(() => getNewFailures(getPipelineRuns(pipelines()), seenPipelines()));
+  const pipelineProblems = () => getProjects(pipelines()).filter(project => project.error);
   const devopsFailures = () => (devops().organizations ?? []).filter(organization => organization.error);
 
   function getDevopsDetails() {
@@ -280,8 +291,11 @@ function App() {
     return [
       organizations?.length > 0 && `${waitingReviews()} Azure DevOps review${waitingReviews() === 1 ? '' : 's'} waiting`,
       waitingApprovals() > 0 && `${waitingApprovals()} approval${waitingApprovals() === 1 ? '' : 's'} waiting`,
+      ...describeRuns(runningPipelines(), failedPipelines()),
       error && devopsErrors[error],
       ...devopsFailures().map(organization => `${organization.name}: ${devopsErrors[organization.error]}`),
+      pipelines().error && `Pipelines: ${pipelineErrors[pipelines().error]}`,
+      ...pipelineProblems().map(project => `Pipelines of ${project.name}: ${pipelineErrors[project.error]}`),
     ].filter(Boolean).join('\n') || 'Azure DevOps';
   }
 
@@ -495,7 +509,7 @@ function App() {
 
         <div class="absolute left-full ml-6 flex gap-1.5">
           {show().github && (
-            <IconWidget icon="nf-fa-github" mark={getActionsMark()} label={getGithubDetails()} onClick={openGithub}>
+            <IconWidget icon="nf-fa-github" mark={getRunsMark(runningActions(), failedActions())} label={getGithubDetails()} onClick={openGithub}>
               {unread().items?.length > 0 && (
                 <span class={`${badge} bg-accent`}>{unread().items.length > 99 ? '99+' : unread().items.length}</span>
               )}
@@ -504,9 +518,9 @@ function App() {
           )}
 
           {show().azureDevops && (
-            <IconWidget icon="nf-md-microsoft_azure_devops" label={getDevopsDetails()} onClick={openDevops}>
+            <IconWidget icon="nf-md-microsoft_azure_devops" mark={getRunsMark(runningPipelines(), failedPipelines())} label={getDevopsDetails()} onClick={openDevops}>
               {waiting() > 0 && <span class={`${badge} bg-accent`}>{waiting() > 99 ? '99+' : waiting()}</span>}
-              {(devops().error || devopsFailures().length > 0) && <span>!</span>}
+              {(devops().error || devopsFailures().length > 0 || pipelines().error || pipelineProblems().length > 0) && <span>!</span>}
             </IconWidget>
           )}
 

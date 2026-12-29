@@ -1,4 +1,5 @@
 import { callHelper } from './helper.js';
+import { getInterval, isRunning } from './runs.js';
 import { settings } from './settings.js';
 import { createShared } from './shared.js';
 
@@ -27,10 +28,6 @@ export const isTemporary = error => temporaryErrors.includes(error);
 // A new token can fix these.
 const tokenErrors = ['no-token', 'needs-token', 'bad-token', 'forbidden', 'not-found'];
 export const needsToken = error => tokenErrors.includes(error);
-
-const runningInterval = 15_000;
-// GitHub allows 5000 requests per hour. This leaves half of them for everything else.
-const intervalPerRequest = 1500;
 
 async function callActions(githubActions) {
   try {
@@ -86,76 +83,20 @@ export function createActions() {
 
   const refreshIfDue = () => refresh(state => {
     if (state.version !== getVersion()) return 0;
-    const interval = settings().github.intervalSeconds * 1000;
-    const running = getRunning(state).length;
-    const requests = (state.repositories?.length ?? 0) + running;
-    return Math.max(running ? Math.min(runningInterval, interval) : interval, requests * intervalPerRequest);
+    return getInterval(settings().github.intervalSeconds, getRunning(state).length, state.repositories?.length ?? 0);
   });
 
   return [actions, refresh, refreshIfDue];
 }
 
-// The failures that were already on the screen, so that the bar only warns about new ones.
-export function createSeenFailures(actions) {
-  return createShared('github-actions-seen', async previous => {
-    const keys = getFailures(actions()).map(getRunKey);
-    return { keys: [...new Set([...keys, ...previous.keys ?? []])].slice(0, 500) };
-  });
-}
-
-const getRunKey = ({ repo, id, attempt }) => `${repo}/${id}/${attempt}`;
-
-export const isUnfinished = run => run.status !== 'completed';
-// A run that waits for an approval can do so for days, so that isn't running.
-export const isRunning = run => isUnfinished(run) && run.status !== 'waiting';
-export const isFailed = run => ['failure', 'timed_out', 'startup_failure'].includes(run.conclusion);
-
-function flatten(repositories) {
-  return (repositories ?? []).flatMap(({ name, runs }) => runs.map(run => ({ ...run, repo: name })));
-}
-
-// What still runs comes first, and then the newest.
 export function getRuns({ repositories }) {
-  return flatten(repositories).sort((a, b) => (
-    isUnfinished(b) - isUnfinished(a) || new Date(b.startedAt) - new Date(a.startedAt)
-  ));
+  return (repositories ?? []).flatMap(({ name, runs }) => runs.map(run => ({ ...run, repo: name })));
 }
 
 // What was running is no longer certain when a repository can't be reached.
 export function getRunning({ repositories, error }) {
   if (error) return [];
-  return flatten(repositories?.filter(repository => !repository.error)).filter(isRunning);
-}
-
-// Workflows that failed the last time that they finished on a branch.
-export function getFailures(actions) {
-  const latest = new Map();
-  for (const run of getRuns(actions)) {
-    const key = `${run.repo}/${run.workflowId}/${run.branch}`;
-    if (!isUnfinished(run) && !latest.has(key)) latest.set(key, run);
-  }
-  return [...latest.values()].filter(isFailed);
-}
-
-export function getNewFailures(actions, seen) {
-  const keys = new Set(seen.keys);
-  return getFailures(actions).filter(run => !keys.has(getRunKey(run)));
-}
-
-export function getProgress(run) {
-  if (run.status === 'waiting') return 'waiting for approval';
-  if (run.status !== 'in_progress') return isUnfinished(run) ? 'queued' : (run.conclusion ?? 'finished').replaceAll('_', ' ');
-  const { jobsDone, jobCount, step } = run.progress ?? {};
-  const steps = step && `step ${step.number} of ${step.count}`;
-  if (jobCount > 1) return [`${jobsDone} of ${jobCount} jobs done`, steps].filter(Boolean).join(', ');
-  return steps ?? 'running';
-}
-
-export function formatDuration(milliseconds) {
-  const seconds = Math.max(0, Math.round(milliseconds / 1000));
-  const minutes = Math.floor(seconds / 60);
-  if (minutes >= 60) return `${Math.floor(minutes / 60)} hr ${minutes % 60} min`;
-  return minutes ? `${minutes} min ${seconds % 60} s` : `${seconds} s`;
+  return getRuns({ repositories: repositories?.filter(repository => !repository.error) }).filter(isRunning);
 }
 
 // Accepts the name or the address of a repository. Returns null for anything else.

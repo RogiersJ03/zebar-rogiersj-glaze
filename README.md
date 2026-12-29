@@ -8,7 +8,7 @@ notifications and Actions, Azure DevOps, health checks and a calendar.
 
 - **Clock**: click it to open the calendar.
 - **GitHub**: click the icon to see your notifications and the progress of GitHub Actions.
-- **Azure DevOps**: click the icon to see your pull requests and work items.
+- **Azure DevOps**: click the icon to see your pull requests, work items and pipelines.
 - **Health checks**: click the heart to see whether your websites and services work.
 - **Music**: click the icon to control media and audio.
 - **Battery**: changes color below 20%.
@@ -111,7 +111,8 @@ it, so everything is only fetched once, and nothing has to start when you click.
   a closed widget running ([zebar#318](https://github.com/glzr-io/zebar/pull/318)).
 - `zpack.json` only allows the widgets to start this one program, without arguments.
 
-Every part has its own file in `helper/src`: `github.rs`, `github_actions.rs`, `azure_devops.rs`, `health.rs`,
+Every part has its own file in `helper/src`: `github.rs`, `github_actions.rs`, `azure_devops.rs`,
+`pipelines.rs`, `health.rs`,
 `internet.rs`, `config.rs`, `open.rs`, and one for the media and audio of each system. To
 add a part, make a file with an `Action` and a `run`, and add it to `Call` and `run` in
 `main.rs`. Then call it from a widget with `callHelper`.
@@ -171,6 +172,7 @@ that worked. Click the icon to open the file. A setting that you leave out has i
 | `github.tokenOwners` | `[]` | The users and organizations that have a token for GitHub Actions. The popup keeps this list |
 | `azureDevops.intervalSeconds` | `120` | Time between two refreshes, at least 10 |
 | `azureDevops.organizations` | `[]` | The names of your [organizations](#add-an-organization). The popup changes this list too |
+| `azureDevops.pipelines` | `[]` | The [pipelines](#pipelines) to show the runs of. The popup changes this list too |
 | `network.intervalSeconds` | `1` | Time between two measurements of the network speed |
 | `internet.intervalSeconds` | `15` | Time between two [internet checks](#internet-connection), at least 2 |
 | `internet.offlineIntervalSeconds` | `5` | The same while there is no internet, at least 2 |
@@ -463,7 +465,8 @@ default. Click it to browse, and pick one organization or all of them:
 - **Reviews**: pull requests that have you as a reviewer.
 - **My PRs**: pull requests that you created.
 - **Work items**: everything that is assigned to you, last changed first.
-- **Approvals**: YAML pipelines and classic releases that need your approval.
+- **Pipelines**: the [runs of pipelines](#pipelines) that you choose, and "Approvals": the YAML
+  pipelines and classic releases that need your approval.
 
 "All" also shows what is completed, closed or already approved. Azure DevOps has no
 notifications API, so there is no read or unread.
@@ -479,13 +482,25 @@ organizations…" in the list of organizations.
    - Code
    - Work Items
    - Project and Team
-   - Build and Release, only if you want to see approvals
+   - Build and Release, only if you want to see pipelines and approvals
 3. Create the token, paste it in the popup and click Save. The token is tested first.
 
 The tokens are saved in the [password store](#tokens) of your system, and the names of the
 organizations in the [settings](#settings). If a token expires, the icon shows a `!`; the
 other organizations keep working. After removing an organization, also revoke its token in
 Azure DevOps.
+
+### Pipelines
+
+"Pipelines" > "Runs" works like the [Actions tab](#github-actions) of GitHub. What still runs
+comes first, with its current step and how long it has been running. Click a run to open it.
+
+To choose the pipelines, click "Manage", and "Add" next to the ones that you want to see. The
+search looks at the names of the pipelines and their projects. There is no second token: the one
+of the organization works, if it has **Read** for Build.
+
+While something runs, a small circle spins on the corner of the Azure DevOps icon in the bar. A
+red mark there means that a pipeline failed. It disappears when you open "Runs".
 
 ### Limits
 
@@ -494,6 +509,8 @@ Azure DevOps.
 - "Active" work items leaves out the states Closed, Done, Completed, Inactive and Removed.
   Finished states with another name are still shown.
 - At most 1000 work items per organization are listed.
+- "Runs" shows the last 20 runs of each pipeline. It refreshes every 15 seconds while something
+  runs. Classic releases are only in "Approvals".
 - Only Azure DevOps Services (`dev.azure.com`) is supported, not Azure DevOps Server.
 
 ## Health checks
